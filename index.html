@@ -313,13 +313,14 @@ details.day[open] summary:after{transform:rotate(90deg)}
   <div id="sheet-user" style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:6px"></div>
   <div id="demo-roles" class="hidden"><div class="label" style="margin-top:4px">Modo demo · ver como</div>
     <button class="btn" id="demo-sale" style="margin:0 0 10px" onclick="DEMO_BOOST+=70;closeSheet();view='home';load();">🛒 Simular venta de S/ 70 (ver celebración)</button>
-    <div style="display:flex;gap:8px"><button class="btn ghost" style="margin:0" onclick="setDemoRole('ADMIN')">Admin</button><button class="btn ghost" style="margin:0" onclick="setDemoRole('ASESOR')">Asesor</button><button class="btn ghost" style="margin:0" onclick="setDemoRole('COBRANZAS')">Cobranzas</button></div></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost" style="margin:0" onclick="setDemoRole('ADMIN')">Admin</button><button class="btn ghost" style="margin:0" onclick="setDemoRole('ASESOR')">Asesor</button><button class="btn ghost" style="margin:0" onclick="setDemoRole('COBRANZAS')">Cobranzas</button></div>
+    <button class="btn ghost" style="margin:8px 0 0" onclick="setDemoRole('SUPERVISOR')">Supervisor (Moises)</button></div>
   <a id="att-link" class="btn" href="#" target="_blank" rel="noopener">Abrir asistencia</a>
   <button class="btn ghost" onclick="showChangePass()">🔑 Cambiar mi contraseña</button>
   <div id="admin-reset" class="hidden"><div class="label">ADMIN · resetear contraseña de alguien</div>
     <div style="display:flex;gap:8px"><input id="reset-email" class="input" style="height:48px;font-size:15px" type="email" placeholder="correo@gmail.com"><button class="btn ghost" style="margin:0;width:auto;padding:0 16px;height:48px" onclick="adminReset()">Resetear</button></div></div>
   <button class="btn ghost" id="logout">Cerrar sesión</button>
-  <p class="note" style="text-align:center">Versión 1.5 · Los datos vienen en vivo de la hoja maestra</p>
+  <p class="note" style="text-align:center">Versión 1.6 · Los datos vienen en vivo de la hoja maestra</p>
 </div>
 
 <script>
@@ -422,6 +423,84 @@ function applyRoleUI(){ const r=curRole();
   $('nav-fin').classList.toggle('hidden',!(r==='ADMIN'&&DATA&&DATA.finanzas));
   $('nav-cob').classList.toggle('hidden',!(r==='ADMIN'||r==='COBRANZAS'));
   $('nav-orders').classList.toggle('hidden',r!=='ASESOR'); }
+/* ===================== PANEL SUPERVISOR ===================== */
+function supLevel(G,sales){ let cur=null,next=null; (G.levels||[]).forEach(l=>{ if(sales+0.0001>=l.min) cur=l; else if(!next) next=l; }); return {cur,next,base:sales+0.0001>=G.monthBase,max:(G.levels||[]).slice(-1)[0]}; }
+function supCelebrate(d){
+  const G=d.supGoals; if(!G) return false; let big=null;
+  const kD='DTAPP_SUPDAY_'+d.date, ord=d.daily.validOrders;
+  if(ord>=G.dailyOrders&&!store.get(kD)){ store.set(kD,'1'); big={em:'🎉',title:'¡Meta del día cumplida!',text:'El equipo lleva <b>'+int(ord)+' pedidos</b> hoy (meta '+G.dailyOrders+'). ¡Excelente trabajo, '+esc(d.displayName||'')+'!'}; }
+  const L=supLevel(G,d.monthly.sales), kL='DTAPP_SUPLVL_'+d.month, prev=Number(store.get(kL)||0), lv=L.cur?L.cur.level:(L.base?0.5:0);
+  if(lv>prev){ store.set(kL,String(lv)); if(L.cur) big={em:'🏆',title:'¡Nivel '+L.cur.level+' alcanzado!',text:'Ventas del mes: <b>'+money(d.monthly.sales)+'</b>. Ganaste un premio de <b>'+money(L.cur.prize)+'</b>.'+(L.next?'<br>Siguiente: Nivel '+L.next.level+' (faltan '+money(L.next.min-d.monthly.sales)+').':'')}; else big={em:'🎯',title:'¡Meta base cumplida!',text:'El equipo superó los <b>'+money(G.monthBase)+'</b> del mes. Siguiente: Nivel 1 en '+money(G.levels[0].min)+'.'}; }
+  if(big){ celebrate(big); return true; } return false;
+}
+function viewSup(d){
+  const G=d.supGoals||{dailyOrders:34,monthBase:90000,levels:[]}, m=d.monthly, x=P(d), sales=m.sales, L=supLevel(G,sales);
+  const [yy,mm]=d.month.split('-').map(Number), dim=new Date(yy,mm,0).getDate(), isCur=d.month===todayKey().slice(0,7);
+  const daysLeft=isCur?dim-Number(todayKey().slice(8,10))+1:0;
+  const target=!L.base?G.monthBase:(L.next?L.next.min:null);
+  const msg=!L.base?`Faltan <b style="color:var(--amber)">${money(G.monthBase-sales)}</b> para la meta base`:(L.next?`${L.cur?'Nivel '+L.cur.level+' · premio '+money(L.cur.prize)+'. ':'¡Meta base cumplida! '}Faltan <b style="color:var(--amber)">${money(L.next.min-sales)}</b> para Nivel ${L.next.level} (premio ${money(L.next.prize)})`:`🏆 ¡Nivel máximo! Premio ${money(L.cur.prize)}`);
+  const ord=d.daily.validOrders, op=Math.min(100,ord/G.dailyOrders*100), r=48, C=2*Math.PI*r, done=ord>=G.dailyOrders;
+  const marks=[{min:G.monthBase,lbl:'Base'}].concat((G.levels||[]).map(l=>({min:l.min,lbl:'N'+l.level})));
+  const prods=((d.units||{}).products||[]).filter(p=>p.dailyUnits||p.monthlyUnits).sort((a,b)=>period==='d'?(b.dailyUnits-a.dailyUnits||b.monthlyUnits-a.monthlyUnits):(b.monthlyUnits-a.monthlyUnits));
+  const advs=(period==='d'?d.dailyAdvisors:d.monthlyAdvisors).slice().sort((a,b)=>b.totalEarnings-a.totalEarnings);
+  return `
+  <section class="card hero" style="margin-top:14px">
+    <div class="k">Ventas del equipo · ${esc(monthHuman(d.month))}</div>
+    <div class="v"><small>S/</small><span class="num" data-count="${sales}" data-kind="plain">0.00</span></div>
+    <div class="f"><span>Meta base <b>${money(G.monthBase)}</b></span><span><b>${fmt(sales/G.monthBase*100,1)}%</b> de la base</span></div>
+    ${target?`<div class="tol" style="margin:18px 0 6px"><span>Avance hacia ${!L.base?'la meta base':'Nivel '+L.next.level}</span><b class="num" style="color:#fff">${fmt(Math.min(100,sales/target*100),1)}%</b></div>
+    <div class="bar" style="height:12px;margin:0 0 10px"><div data-w="${Math.min(100,sales/target*100)}%" style="background:linear-gradient(90deg,#9B4DFF,#F02AC7,#FFC05C)"></div></div>`:''}
+    <div class="steps" style="margin:4px 0 14px">${marks.map(k=>`<i class="${sales>=k.min?'on':''}" title="${k.lbl}"></i>`).join('')}</div>
+    <div style="font-size:14px;line-height:1.5">${msg}</div>
+    ${target&&daysLeft>0?`<div class="note" style="margin-top:6px">Para lograrlo: unos <b>${money((target-sales)/daysLeft)}</b> por día en los ${daysLeft} días que quedan.</div>`:''}
+  </section>
+
+  <section class="card goal" style="${done?'border-color:rgba(61,245,166,.5);background:radial-gradient(90% 90% at 100% 0%,rgba(61,245,166,.16),transparent 60%),rgba(255,255,255,.03)':''}">
+    <div class="row">
+      <div class="ring" style="width:104px;height:104px"><svg viewBox="0 0 120 120"><circle r="${r}" cx="60" cy="60" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/><circle r="${r}" cx="60" cy="60" fill="none" stroke="${done?'#3DF5A6':'#FFC05C'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*op/100} ${C}"/></svg><div class="c"><div><b class="num">${int(ord)}</b><small>de ${G.dailyOrders}</small></div></div></div>
+      <div style="min-width:0">
+        <div class="lv" style="color:${done?'var(--green)':'var(--amber)'}">🎯 META DE PEDIDOS · ${d.date===todayKey()?'HOY':esc(dayHuman(d.date)).toUpperCase()}</div>
+        <div class="big">${done?'¡Meta cumplida! 🎉':'Faltan '+int(G.dailyOrders-ord)+' pedidos'}</div>
+        <div class="sub">Pedidos válidos del equipo (sin cancelados). ${int(d.daily.registered)} registrados.</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="sec"><h2>Niveles y premios</h2><span>${esc(monthHuman(d.month))}</span></div>
+  <section class="card" style="padding:6px 16px">
+    <div class="prow" style="grid-template-columns:1fr auto auto"><span class="pn">${L.base?'✅':'⬜'} Meta base</span><span class="num">${money(G.monthBase)}</span><span class="num" style="min-width:70px"><small>—</small></span></div>
+    ${(G.levels||[]).map(l=>`<div class="prow" style="grid-template-columns:1fr auto auto;${L.cur&&L.cur.level===l.level?'background:rgba(255,192,92,.08);margin:0 -16px;padding:11px 16px':''}"><span class="pn">${sales>=l.min?'✅':'⬜'} Nivel ${l.level}</span><span class="num">${money(l.min)}</span><span class="num" style="min-width:70px"><b style="color:${sales>=l.min?'var(--green)':'var(--amber)'}">${money(l.prize)}</b></span></div>`).join('')}
+  </section>
+
+  <div class="sec"><h2>Indicadores</h2><span>${esc(periodLbl(d))}</span></div>
+  <div class="grid2" style="margin-top:0">
+    ${kpi('Ventas válidas',countUp(x.sales),'#9B4DFF',int(x.validOrders)+' pedidos válidos')}
+    ${kpi('Ticket promedio',countUp(x.ticket),'#38E1FF','Por pedido válido')}
+    ${kpi('Comisiones asesores',countUp(x.totalEarnings),'#F02AC7','Ventas + adicionales + bono')}
+    ${kpi('Unid. adicionales',`<span class="num">${int(x.addonQty)}</span>`,'#FFC05C','Comisionables')}
+  </div>
+
+  <div class="sec"><h2>Comisión de sus asesores</h2><span>${esc(periodLbl(d))}</span></div>
+  <section class="card" style="padding:6px 16px">
+    <div class="prow head" style="grid-template-columns:1fr 90px 90px"><span>Asesor</span><span>Ventas</span><span>Comisión</span></div>
+    ${advs.map(a=>`<div class="prow" style="grid-template-columns:1fr 90px 90px"><span class="pn">${esc(a.advisor)}${period==='d'&&a.level?` <span class="lvl">N${a.level}</span>`:''}</span><span class="num"><small style="color:var(--text);font-size:13px">${money(a.sales)}</small></span><span class="num"><b style="color:var(--green)">${money(a.totalEarnings)}</b></span></div>`).join('')}
+    <div class="prow total" style="grid-template-columns:1fr 90px 90px"><span class="pn">TOTAL</span><span class="num"><small>${money(x.sales)}</small></span><span class="num"><b>${money(x.totalEarnings)}</b></span></div>
+  </section>
+  <p class="note">El ranking completo, con niveles y lo que le falta a cada uno, está en la pestaña <b>Equipo</b>.</p>
+
+  <div class="sec"><h2>Mercadería vendida</h2><span>Unidades</span></div>
+  <div class="stats" style="margin-top:0;grid-template-columns:1fr 1fr">
+    <article class="card stat" style="${period==='d'?'border-color:rgba(255,192,92,.5)':''}"><div class="k">📅 ${d.date===todayKey()?'Hoy':esc(dayHuman(d.date))}</div><div class="v num" style="color:var(--amber)">${int((d.units||{}).daily)} <span style="font-size:14px;color:var(--muted)">unid.</span></div></article>
+    <article class="card stat" style="${period==='m'?'border-color:rgba(255,192,92,.5)':''}"><div class="k">🗓 ${esc(monthHuman(d.month))}</div><div class="v num" style="color:var(--amber)">${int((d.units||{}).monthly)} <span style="font-size:14px;color:var(--muted)">unid.</span></div></article>
+  </div>
+  <section class="card" style="margin-top:10px;padding:6px 16px">
+    <div class="prow head"><span>Producto</span><span>Día</span><span>Mes</span></div>
+    ${prods.length?prods.map(p=>`<div class="prow"><span class="pn">${esc(p.name)}</span><span class="num"><b>${p.dailyUnits?int(p.dailyUnits):'—'}</b></span><span class="num"><b>${int(p.monthlyUnits)}</b></span></div>`).join(''):'<div class="empty">Sin productos vendidos.</div>'}
+    <div class="prow total"><span class="pn">TOTAL</span><span class="num"><b>${int((d.units||{}).daily)}</b></span><span class="num"><b>${int((d.units||{}).monthly)}</b></span></div>
+  </section>
+
+  ${metaBlock(d.meta)}`;
+}
 async function logout(){ const old=token; token=''; DATA=null; ATT={}; COB={}; attOnly=false; view='home'; store.del(TOKEN_KEY); store.del('DTAPP_ROLE'); store.del('DTAPP_NAME'); closeSheet(); try{ if(old && !DEMO) await api('logout',{token:old}); }catch(e){} if(DEMO){ token='demo'; showApp(); load(); return; } showLogin(); }
 
 /* ===================== CARGA ===================== */
@@ -465,17 +544,18 @@ function render(){
   const admin=d.role==='ADMIN';
   $('hi').textContent=greeting();
   $('uname').textContent=d.displayName||'—';
-  $('role').textContent=DEMO?'MODO DEMO':(admin?'ADMIN':'ASESOR · '+d.advisor);
+  const sup=d.role==='SUPERVISOR';
+  $('role').textContent=DEMO?'MODO DEMO':(admin?'ADMIN':sup?'SUPERVISOR':'ASESOR · '+d.advisor);
   $('role').className='chip'+(DEMO?' demo':'');
   $('updated').textContent='En vivo · '+(d.updatedAt||'').split(' ')[1];
   $('date').value=d.date; $('datelbl').textContent=d.date===todayKey()?'Hoy':dayHuman(d.date);
   applyRoleUI();
-  $('team-lbl').textContent=admin?'Equipo':'Mis ventas';
+  $('team-lbl').textContent=(admin||sup)?'Equipo':'Mis ventas';
   $('att-link').href=d.attendanceUrl||'#';
   $('sheet-user').textContent=(d.displayName||'')+' · '+(d.emailMasked||'');
   if(view==='fin'&&!(admin&&d.finanzas)) view='home';
   setNav();
-  const V={home:viewHome,team:viewTeam,fin:viewFin,orders:viewOrders}[view];
+  const V={home:sup?viewSup:viewHome,team:viewTeam,fin:viewFin,orders:viewOrders}[view];
   $('views').innerHTML='<div class="view">'+V(d)+'</div>';
   animateNumbers(); requestAnimationFrame(()=>document.querySelectorAll('[data-w]').forEach(el=>el.style.width=el.dataset.w));
 }
@@ -667,11 +747,11 @@ function viewAtt(a){
   const mark=`<a class="btn" href="${esc(link)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">${admin?'Abrir módulo de asistencia':'Marcar entrada / salida'}</a>`;
   if(period==='d'){
     const today=a.todayRows||[];
-    const empCard=r=>{ const w=(a.weeklyTotals||{})[r.employee]||{late:0,totalDiscount:0}; const used=Math.min(15,w.late);
+    const empCard=r=>{ const w=(a.weeklyTotals||{})[r.employee]||{late:0,totalDiscount:0}; const tol=(a.toleranceByEmployee||{})[r.employee]||a.toleranceWeekly||15; const used=Math.min(tol,w.late);
       return `<article class="card emp"><div class="h"><div class="nm">${esc(r.employee)}${r.mode==='CASA'?' <span class="lvl">CASA</span>':''}</div>${attPill(r.status)}</div>
       <div class="times"><div>Entrada · prog. ${hm(r.scheduledIn)}<b class="num">${r.actualIn?hm(r.actualIn):'—'}${r.lateMinutes?` <span style="color:var(--amber);font-size:12px">+${r.lateMinutes} min</span>`:''}</b></div><div>Salida · prog. ${hm(r.scheduledOut)}<b class="num">${r.actualOut?hm(r.actualOut):'—'}</b></div></div>
-      <div class="bar" style="margin:12px 0 4px"><div data-w="${used/15*100}%" style="${w.late>15?'background:linear-gradient(90deg,#FFC05C,#FF5C7A)':''}"></div></div>
-      <div class="tol"><span>Tolerancia semanal ${int(w.late)}/15 min</span><span>Desc. semana <b style="color:${w.totalDiscount?'var(--red)':'var(--text)'}">${money(w.totalDiscount)}</b></span></div></article>`; };
+      <div class="bar" style="margin:12px 0 4px"><div data-w="${used/tol*100}%" style="${w.late>tol?'background:linear-gradient(90deg,#FFC05C,#FF5C7A)':''}"></div></div>
+      <div class="tol"><span>Tolerancia semanal ${int(w.late)}/${tol} min</span><span>Desc. semana <b style="color:${w.totalDiscount?'var(--red)':'var(--text)'}">${money(w.totalDiscount)}</b></span></div></article>`; };
     return `${admin&&t.pendingAbsencesMonth?`<section class="card" style="margin-top:14px;border-color:rgba(185,139,255,.45);background:rgba(185,139,255,.1)"><div style="display:flex;align-items:center;gap:12px"><div style="font-size:30px">⚠️</div><div style="flex:1"><b>${int(t.pendingAbsencesMonth)} falta(s) por revisar</b><div class="note" style="margin:2px 0 0">Decide si son justificadas o injustificadas.</div></div></div><button class="btn" style="height:46px" onclick="goAbsences()">Revisar ahora</button></section>`:''}
     ${admin?`<div class="stats">
       <article class="card stat"><div class="k">Programados</div><div class="v num">${int(t.scheduledToday)}</div></article>
@@ -742,7 +822,8 @@ function goalCard(d){
   </section>`;
 }
 function checkCelebrations(d){
-  if(!d||!d.goals||d.date!==todayKey()||(d.role!=='ASESOR'&&d.role!=='ADMIN')) return;
+  if(!d||!d.goals||d.date!==todayKey()||(d.role!=='ASESOR'&&d.role!=='ADMIN'&&d.role!=='SUPERVISOR')) return;
+  if(d.role==='SUPERVISOR'&&supCelebrate(d)) return;
   const toasts=[]; let big=null;
   (d.dailyAdvisors||[]).forEach(a=>{
     const kL='DTAPP_CEL_'+d.date+'_'+a.advisor, kB='DTAPP_BON_'+d.date+'_'+a.advisor;
@@ -817,7 +898,7 @@ function viewTeam(d){
   const max=Math.max(1,...list.map(a=>a.sales));
   const x=P(d);
   return `
-  <div class="sec"><h2>${d.role==='ADMIN'?'Ranking de asesores':'Mi rendimiento'}</h2><span>${esc(periodLbl(d))}</span></div>
+  <div class="sec"><h2>${(d.role==='ADMIN'||d.role==='SUPERVISOR')?'Ranking de asesores':'Mi rendimiento'}</h2><span>${esc(periodLbl(d))}</span></div>
   <div class="rank">${list.map((a,i)=>`
     <article class="card adv">
       <div class="h"><div class="pos ${a.sales>0&&i<3?'p'+(i+1):''}">${i+1}</div><div class="nm">${esc(a.advisor)} ${period==='d'&&a.level?`<span class="lvl">NIVEL ${a.level}</span>`:''}</div><div class="sl num">${money(a.sales)}</div></div>
@@ -901,7 +982,7 @@ function metaBlock(m){
     <article class="card stat"><div class="k">ROAS</div><div class="v num" style="color:var(--cyan)">${x.roas==null?'—':fmt(x.roas)+'x'}</div></article></div>
   <section class="card lines" style="margin-top:10px">
     <div class="l"><span>Pedidos generados (incl. cancelados)</span><b class="num">${int(x.ordersGenerated)}</b></div>
-    <div class="l"><span>Costo por pedido</span><b class="num">${metaMoney(x.costPerOrder,c)}</b></div>
+    <div class="l"><span>Costo por pedido (CPA)</span><b class="num">${metaMoney(x.costPerOrder,c)}</b></div>
     <div class="l"><span>Costo por venta efectiva</span><b class="num">${metaMoney(x.costPerSale,c)}</b></div>
     <div class="l"><span>Cancelados</span><b class="num">${int(x.cancelled)} (${fmt(x.cancelRate,1)}%)</b></div>
   </section>
@@ -973,7 +1054,7 @@ $('back').addEventListener('click',showCodeStep);
 $('menu').addEventListener('click',()=>{$('admin-reset').classList.toggle('hidden',curRole()!=='ADMIN');$('att-link').classList.toggle('hidden',curRole()!=='ADMIN');$('demo-roles').classList.toggle('hidden',!DEMO); $('demo-sale').classList.toggle('hidden',DEMO_ROLE==='COBRANZAS');$('sheet').classList.remove('hidden');$('sheet-bg').classList.remove('hidden');});
 function setDemoRole(r){ DEMO_ROLE=r; DEMO_BOOST=0; store.set('DTAPP_DEMO_ROLE',r); demoMark={gps:'idle',in:'',out:''}; DATA=null; ATT={}; closeSheet(); period='d'; $('seg').classList.remove('m'); document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x.dataset.p==='d'));
   if(r==='COBRANZAS'){ userName='Yossy'; view='cob'; showOnlyAttendance({name:'Yossy'}); return; }
-  attOnly=false; userName=r==='ASESOR'?'Lesly':'Administrador'; view=r==='ASESOR'?'att':'home'; showApp(); renderSkeleton(); load(); }
+  attOnly=false; userName=r==='ASESOR'?'Lesly':r==='SUPERVISOR'?'Moises':'Administrador'; view=r==='ASESOR'?'att':'home'; showApp(); renderSkeleton(); load(); }
 function closeSheet(){$('sheet').classList.add('hidden');$('sheet-bg').classList.add('hidden');}
 $('sheet-bg').addEventListener('click',closeSheet); $('logout').addEventListener('click',logout);
 setInterval(()=>{ if(token && !document.hidden && !$('app').classList.contains('hidden')) load(); },60000);
@@ -1024,6 +1105,10 @@ function demoApi(action, p){
     out.goals={tiers:Object.fromEntries(adv.map(a=>[a,tiersOf(a)])),bonuses:[{advisor:'TODOS',period:'DIARIO',min:1300,amount:20,active:true}]};
     out.dailyAdvisors.forEach(a=>{const b=out.goals.bonuses[0];a.bonus=a.sales>=b.min?b.amount:0;a.totalEarnings=a.salesCommission+a.addonCommission+a.bonus;});
     if(AS){ delete out.meta; out.finanzas=null; }
+    if(DEMO_ROLE==='SUPERVISOR'){ out.role='SUPERVISOR'; out.advisor='MOISES'; out.displayName='Moises'; out.emailMasked='mo***@gmail.com';
+      out.supGoals={dailyOrders:34,monthBase:90000,levels:[{level:1,min:95000,prize:200},{level:2,min:100000,prize:300},{level:3,min:105000,prize:500},{level:4,min:110000,prize:700},{level:5,min:115000,prize:900},{level:6,min:120000,prize:1000}]};
+      const pr=out.finanzas.products; out.units={daily:out.finanzas.daily.units,monthly:out.finanzas.monthly.units,products:pr.map(x=>({name:x.name,dailyUnits:x.dailyUnits,monthlyUnits:x.monthlyUnits}))};
+      out.finanzas=null; delete out.recentOrders; }
     res(out);
   },450));
 }
@@ -1063,9 +1148,10 @@ function demoAttendance(month){
   const add=(t,m)=>{const [h,mi]=t.split(':').map(Number);const x=h*60+mi+m;return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0')+':00';};
   const rows=[],mt={},wt={},todayRows=[];const nowMin=(()=>{const d=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Lima'}));return d.getHours()*60+d.getMinutes();})();
   const ws=(()=>{const d=new Date(today+'T12:00');const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d.toISOString().slice(0,10);})();
-  const ME=DEMO_ROLE==='ASESOR'?'LESLY':(DEMO_ROLE==='COBRANZAS'?'YOSSY':'');
+  const ME=DEMO_ROLE==='ASESOR'?'LESLY':(DEMO_ROLE==='COBRANZAS'?'YOSSY':DEMO_ROLE==='SUPERVISOR'?'MOISES':'');
+  sched.MOISES=['08:00','18:00']; rate.MOISES=53;
   Object.keys(sched).forEach((e,ei)=>{ if(ME&&e!==ME) return;const run={};mt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};wt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};
-    for(let d=20;d<=30;d++){const k=month+'-'+String(d).padStart(2,'0');if(k>today)break;const dow=new Date(k+'T12:00').getDay();if(dow===0)continue;
+    for(let d=1;d<=31;d++){const k=month+'-'+String(d).padStart(2,'0');if(k>today)break;const dow=new Date(k+'T12:00').getDay();if(dow===0)continue;
       const [si,so]=sched[e];const seed=(d*7+ei*13)%17;let late=seed<10?0:seed-6;let st,ai='',ao='',abs='',ad=0;
       const wk=(()=>{const x=new Date(k+'T12:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10);})();
       if((seed===16||seed===3)&&k<today){abs=DEMO_ABS[e+'|'+k]||(seed===16&&d%2?'INJUSTIFICADA':'PENDIENTE');st=abs==='INJUSTIFICADA'?'FALTA INJUSTIFICADA':abs==='JUSTIFICADA'?'FALTA JUSTIFICADA':'FALTA POR REVISAR';ad=abs==='INJUSTIFICADA'?rate[e]*2:abs==='JUSTIFICADA'?rate[e]:0;late=0;}
@@ -1079,7 +1165,7 @@ function demoAttendance(month){
       if(k>=ws){const W=wt[e];W.late+=late;W.discount+=ld;W.absenceDiscount+=ad;W.totalDiscount+=ld+ad;}
       if(k===today) todayRows.push(it);}});
   const sum=(o,f)=>Object.values(o).reduce((s,x)=>s+x[f],0);
-  return {success:true,isAdmin:!ME,canMarkInApp:!!ME,employee:ME||'ADMIN',month,today,serverTimestamp:Date.now(),rows,todayRows,weeklyTotals:wt,monthlyTotals:mt,toleranceWeekly:15,discountPerLateDay:5,attendanceUrl:'#',
+  return {success:true,isAdmin:!ME,canMarkInApp:!!ME,employee:ME||'ADMIN',toleranceWeekly:ME==='MOISES'?10:15,toleranceByEmployee:Object.fromEntries(Object.keys(sched).map(e=>[e,e==='MOISES'?10:15])),month,today,serverTimestamp:Date.now(),rows,todayRows,weeklyTotals:wt,monthlyTotals:mt,discountPerLateDay:5,attendanceUrl:'#',
     totals:{scheduledToday:todayRows.length,checkedToday:todayRows.filter(x=>x.actualIn).length,lateToday:todayRows.filter(x=>x.lateMinutes>0).length,missingToday:todayRows.filter(x=>/FALTA/.test(x.status)).length,
       lateMinutesWeek:sum(wt,'late'),discountWeek:sum(wt,'discount'),absenceDiscountWeek:sum(wt,'absenceDiscount'),totalDiscountWeek:sum(wt,'totalDiscount'),
       discountMonth:sum(mt,'discount'),absenceDiscountMonth:sum(mt,'absenceDiscount'),totalDiscountMonth:sum(mt,'totalDiscount'),pendingAbsencesMonth:sum(mt,'pendingAbsences'),justifiedAbsencesMonth:sum(mt,'justifiedAbsences'),unexcusedAbsencesMonth:sum(mt,'unexcusedAbsences')}};
@@ -1087,7 +1173,7 @@ function demoAttendance(month){
 
 /* ===================== INICIO ===================== */
 $('date').value=todayKey();
-if(DEMO){ userName=DEMO_ROLE==='ASESOR'?'Lesly':(DEMO_ROLE==='COBRANZAS'?'Yossy':'Administrador'); attOnly=DEMO_ROLE==='COBRANZAS'; if(DEMO_ROLE==='ASESOR') view='att'; }
+if(DEMO){ userName=DEMO_ROLE==='ASESOR'?'Lesly':(DEMO_ROLE==='COBRANZAS'?'Yossy':DEMO_ROLE==='SUPERVISOR'?'Moises':'Administrador'); attOnly=DEMO_ROLE==='COBRANZAS'; if(DEMO_ROLE==='ASESOR') view='att'; }
 if(token && attOnly){ showOnlyAttendance(null); }
 else if(token){ showApp(); load(); } else showLogin();
 </script>
