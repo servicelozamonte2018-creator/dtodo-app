@@ -320,7 +320,7 @@ details.day[open] summary:after{transform:rotate(90deg)}
   <div id="admin-reset" class="hidden"><div class="label">ADMIN · resetear contraseña de alguien</div>
     <div style="display:flex;gap:8px"><input id="reset-email" class="input" style="height:48px;font-size:15px" type="email" placeholder="correo@gmail.com"><button class="btn ghost" style="margin:0;width:auto;padding:0 16px;height:48px" onclick="adminReset()">Resetear</button></div></div>
   <button class="btn ghost" id="logout">Cerrar sesión</button>
-  <p class="note" style="text-align:center">Versión 1.6 · Los datos vienen en vivo de la hoja maestra</p>
+  <p class="note" style="text-align:center">Versión 1.7 · Los datos vienen en vivo de la hoja maestra</p>
 </div>
 
 <script>
@@ -919,9 +919,32 @@ function viewTeam(d){
     <div class="l"><span>Bonos</span><b class="num">${money(x.bonus)}</b></div>
     <div class="l total"><span>Total ganado</span><b class="num" style="color:var(--green)">${money(x.totalEarnings)}</b></div>
   </section>
+  ${packsBlock(d)}
   <p class="note">${d.bonusConfigured?'Bonos calculados con las reglas activas de BONOS_DTODO.':'Aún no hay reglas activas en BONOS_DTODO; el bono es S/ 0.00.'} Comisión por adicional: ${money(d.addonFee)}.</p>`;
 }
 
+function packsBlock(d){
+  const P=d.packs; if(!P) return '';
+  const list=(period==='d'?P.daily:P.monthly)||[];
+  const TYPE={UNIDAD:['UNIDAD','#38E1FF'],DUO:['DÚO','#F02AC7'],TRIO:['TRÍO','#FFC05C']};
+  const sum=k=>list.reduce((s,x)=>s+(x[k]||0),0);
+  const byType=t=>list.filter(x=>x.type===t).reduce((s,x)=>s+x.count,0);
+  const active=todayKey()>=P.commissionFrom;
+  const [fy,fm,fd]=String(P.commissionFrom).split('-');
+  return `<div class="sec"><h2>${d.role==='ASESOR'?'Mis adicionales y packs':'Adicionales y packs'}</h2><span>${esc(periodLbl(d))}</span></div>
+  <div class="stats" style="margin-top:0;grid-template-columns:repeat(3,1fr)">
+    <article class="card stat"><div class="k" style="color:#38E1FF">Unidad</div><div class="v num">${int(byType('UNIDAD'))}</div></article>
+    <article class="card stat"><div class="k" style="color:#F02AC7">Dúo</div><div class="v num">${int(byType('DUO'))}</div></article>
+    <article class="card stat"><div class="k" style="color:#FFC05C">Trío</div><div class="v num">${int(byType('TRIO'))}</div></article>
+  </div>
+  <section class="card" style="margin-top:10px;padding:6px 16px">
+    <div class="prow head" style="grid-template-columns:1fr 50px 86px 80px"><span>Adicional / pack</span><span>Cant.</span><span>Venta</span><span>Comisión</span></div>
+    ${list.length?list.map(x=>{const t=TYPE[x.type]||TYPE.UNIDAD;return `<div class="prow" style="grid-template-columns:1fr 50px 86px 80px"><span class="pn" style="white-space:normal;line-height:1.35">${esc(x.name)}<br><span class="lvl" style="color:${t[1]};border-color:${t[1]}55;background:${t[1]}18;font-size:9px">${t[0]}</span></span><span class="num"><b>${int(x.count)}</b></span><span class="num"><small style="color:var(--text);font-size:12.5px">${money(x.sales)}</small></span><span class="num"><b style="color:var(--green)">${money(x.comm)}</b></span></div>`;}).join(''):'<div class="empty">Sin adicionales en este periodo.</div>'}
+    ${list.length?`<div class="prow total" style="grid-template-columns:1fr 50px 86px 80px"><span class="pn">TOTAL</span><span class="num"><b>${int(sum('count'))}</b></span><span class="num"><small>${money(sum('sales'))}</small></span><span class="num"><b>${money(sum('comm'))}</b></span></div>`:''}
+  </section>
+  <p class="note">${active?'':'⏳ '}Comisión: unidad ${money(d.addonFee)}${(P.catalog||[]).length?' · dúo '+money(((P.catalog.find(c=>c.type==='DUO')||{}).comm)||8)+' · trío '+money(((P.catalog.find(c=>c.type==='TRIO')||{}).comm)||10):''}${active?'':` — los precios de dúo y trío rigen desde el ${fd}/${fm}/${fy}; hasta entonces cada adicional paga ${money(d.addonFee)} por unidad.`} Los packs se leen de la hoja <b>PACKS_ADICIONALES</b>.</p>
+  ${(P.catalog||[]).length&&d.role!=='ASESOR'?`<details class="day" style="margin-top:6px"><summary><span>Ver catálogo de packs (${P.catalog.length})</span></summary>${P.catalog.map(c=>`<div class="dayrow"><div><b>${esc(c.name)}</b> <small>· ${esc(c.comps)}</small></div><small class="num">${money(c.price)}</small></div>`).join('')}</details>`:''}`;
+}
 function viewFin(d){
   const f=d.finanzas; if(!f) return '<div class="empty">Finanzas solo para ADMIN.</div>';
   const p=period==='d'?f.daily:f.monthly;
@@ -1102,6 +1125,9 @@ function demoApi(action, p){
           daily:mk(ds*.19,Math.round(ds/30),daily.registered,daily.registered-daily.validOrders,ds),monthly:mk(ms*.19,Math.round(ms/30),monthly.registered,monthly.registered-monthly.validOrders,ms),
           byAccountDay:[['DTODO PRINCIPAL',.5],['DTODO FAJAS',.3],['DTODO ACCESORIOS',.2]].map(([n,f])=>({name:n,currency:'PEN',spend:Math.round(ds*.19*f*100)/100,leads:Math.round(ds/30*f),cpl:Math.round(ds*.19*f/Math.max(1,Math.round(ds/30*f))*100)/100}))};})(),
       finanzas:{currency:'PEN',fixedDaily:869,daily:fin(ds,ds*.27,dow>=1&&dow<=5?869:0,ds*.19),monthly:fin(ms,ms*.27,wd*869,ms*.19),products:prods,adsLastSync:'',adsMessage:'',monthlyFixedWorkdays:wd}};
+    out.packs={commissionFrom:'2027-01-01',daily:[{name:'LIPO CREAM',type:'UNIDAD',count:6,sales:179.4,comm:30},{name:'DÚO PERFECTO',type:'DUO',count:2,sales:139.8,comm:10},{name:'TRÍO PREMIUM',type:'TRIO',count:1,sales:99.9,comm:5},{name:'PACK BIENESTAR RODILLERA',type:'DUO',count:1,sales:59.9,comm:5}],
+      monthly:[{name:'LIPO CREAM',type:'UNIDAD',count:96,sales:2870,comm:480},{name:'DÚO PERFECTO',type:'DUO',count:31,sales:2166.9,comm:155},{name:'BILLETERA',type:'UNIDAD',count:28,sales:837.2,comm:140},{name:'TRÍO PREMIUM',type:'TRIO',count:12,sales:1198.8,comm:60},{name:'PACK FITNESS',type:'TRIO',count:7,sales:699.3,comm:35}],
+      catalog:[{name:'DÚO PERFECTO',type:'DUO',price:69.9,comm:8,comps:'AFEITADORA + AUDIFONO'},{name:'PACK BIENESTAR RODILLERA',type:'DUO',price:59.9,comm:8,comps:'RODILLERA + LIPO CREAM'},{name:'PACK BIENESTAR PARCHES',type:'DUO',price:59.9,comm:8,comps:'LIPO CREAM + PARCHES'},{name:'PACK PREMIUM',type:'DUO',price:69.9,comm:8,comps:'BILLETERA + 3 ATOMIZADOR'},{name:'PACK FITNESS',type:'TRIO',price:99.9,comm:10,comps:'LIPO CREAM + PARCHES + LIGAS'},{name:'TRÍO BIENESTAR',type:'TRIO',price:79.9,comm:10,comps:'2 RODILLERA + LIPO CREAM'},{name:'TRÍO PREMIUM',type:'TRIO',price:99.9,comm:10,comps:'AFEITADORA + AUDIFONO + BILLETERA'}]};
     out.goals={tiers:Object.fromEntries(adv.map(a=>[a,tiersOf(a)])),bonuses:[{advisor:'TODOS',period:'DIARIO',min:1300,amount:20,active:true}]};
     out.dailyAdvisors.forEach(a=>{const b=out.goals.bonuses[0];a.bonus=a.sales>=b.min?b.amount:0;a.totalEarnings=a.salesCommission+a.addonCommission+a.bonus;});
     if(AS){ delete out.meta; out.finanzas=null; }
