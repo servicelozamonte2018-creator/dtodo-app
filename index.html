@@ -963,6 +963,7 @@ function viewFin(d){
     <div class="v num">${money(p.net)}</div>
     <span class="badge ${reasons.length?'':'ok'}">${reasons.length?'Resultado parcial':'Cálculo completo'}</span>
   </section>
+  ${period==='m'?fixedDebtCard(p,f,ads):''}
   <div class="sec"><h2>De la venta al resultado</h2><span>No incluye delivery ni comisiones</span></div>
   <section class="card wf">
     ${wf('Total vendido',p.sales,mx,'#38E1FF',false)}
@@ -984,7 +985,7 @@ function viewFin(d){
   </section>
   ${uncD||uncM?`<p class="note" style="color:var(--amber)">⚠ El total incluye ${uncD?int(uncD)+' unid. del día':''}${uncD&&uncM?' y ':''}${uncM?int(uncM)+' unid. del mes':''} sin costo registrado en COSTOS_PRODUCTOS (no suman al monto).</p>`:''}
   ${metaBlock(d.meta)}
-  <p class="note">Gasto fijo: ${money(f.fixedDaily)} por cada lunes a viernes; sábado y domingo S/ 0.${period==='m'?' Días hábiles contados: '+f.monthlyFixedWorkdays+'.':''} ${f.adsLastSync?'Última sincronización Meta: '+esc(f.adsLastSync)+'.':''} ${esc(f.adsMessage||'')}</p>`;
+  <p class="note">Gasto fijo: ${money(f.fixedDaily)} por cada lunes a viernes; sábado y domingo S/ 0.${period==='m'?' Mes completo: '+f.monthlyFixedWorkdays+' días hábiles'+(f.monthlyElapsedWorkdays!=null?' ('+f.monthlyElapsedWorkdays+' transcurridos)':'')+'; el gasto fijo se carga entero desde el día 1.':''} ${f.adsLastSync?'Última sincronización Meta: '+esc(f.adsLastSync)+'.':''} ${esc(f.adsMessage||'')}</p>`;
 }
 function metaMoney(n,c){ if(n==null) return '—'; const v=fmt(n); return c==='PEN'?'S/ '+v:(c&&c!=='MIXTA'?c+' '+v:v); }
 function metaBlock(m){
@@ -1011,6 +1012,21 @@ function metaBlock(m){
   </section>
   ${period==='d'?`<div class="sec"><h2>Por cuenta · día</h2><span></span></div><section class="card">${(m.byAccountDay||[]).length?m.byAccountDay.map(a=>`<div class="acc"><div>${esc(a.name)}<small>${int(a.leads)} conversaciones</small></div><b class="num">${metaMoney(a.spend,a.currency)}</b><small class="num">${metaMoney(a.cpl,a.currency)}/conv</small></div>`).join(''):'<div class="empty">Sin datos para esta fecha.</div>'}</section>`:''}
   <p class="note">${esc(notes.join(' '))} Conversaciones: mensajería atribuida por Meta (7 días). La sincronización sigue en tu sistema actual cada 30 min.</p>`;
+}
+function fixedDebtCard(p,f,ads){
+  const fixed=Number(p.fixed)||0; if(!fixed) return '';
+  const contrib=(Number(p.sales)||0)-(Number(ads)||0)-(Number(p.merchandise)||0);
+  const remaining=Math.max(0,fixed-contrib), pct=Math.max(0,Math.min(100,contrib/fixed*100)), done=contrib>=fixed;
+  const remDays=f.monthlyRemainingWorkdays||0, perDay=remDays?remaining/remDays:0;
+  return `<section class="card goal" style="margin-top:10px;${done?'border-color:rgba(61,245,166,.5)':''}">
+    <div class="t"><span class="lv">🧾 DEUDA FIJA DEL MES</span><b class="num">${money(fixed)}</b></div>
+    <div class="sub" style="margin-top:2px">${money(f.fixedDaily)} × ${int(f.monthlyFixedWorkdays)} días hábiles (L-V)</div>
+    <div class="big" style="margin-top:12px">${done?'✅ ¡Gasto fijo cubierto!':'Falta cubrir <span style="color:var(--red)">'+money(remaining)+'</span>'}</div>
+    <div class="bar" style="margin:10px 0 8px;height:12px"><div data-w="${pct}%" style="background:linear-gradient(90deg,#FF5C7A,#FFC05C,#3DF5A6)"></div></div>
+    <div class="tol"><span>Cubierto: <b style="color:var(--text)">${money(Math.max(0,contrib))}</b> (${fmt(pct,1)}%)</span><span>${int(f.monthlyElapsedWorkdays||0)}/${int(f.monthlyFixedWorkdays)} días</span></div>
+    <div class="sub" style="margin-top:10px">Cubierto = ventas − publicidad − mercadería del mes (se suma día a día).</div>
+    ${!done&&remDays?`<div class="near" style="margin-top:8px">Para cubrirlo: unos <b>${money(perDay)}</b> de ganancia por cada día hábil restante (${remDays}).</div>`:''}
+  </section>`;
 }
 function wf(label,val,max,color,minus,txt){ return `<div class="r"><span>${minus?'− ':''}${label}</span><div class="t"><div data-w="${Math.min(100,Math.abs(val)/max*100)}%" style="background:${color};box-shadow:0 0 10px ${color}88"></div></div><b class="num">${txt||money(val)}</b></div>`; }
 
@@ -1114,6 +1130,7 @@ function demoApi(action, p){
     const advs=(sales,f)=>adv.map((a,i)=>({advisor:a,sales:sales*w[i],qty:Math.round(sales*w[i]/170),addonSales:sales*w[i]*.11,level:f===1?((lvl(a,sales*w[i])||{}).level||0):0,salesCommission:f===1?((lvl(a,sales*w[i])||{}).comm||0):f*[12,10,8,5,3][i],addonCommission:Math.round(sales*w[i]/170)*5,bonus:0,totalCommission:0,totalEarnings:f*[12,10,8,5,3][i]+Math.round(sales*w[i]/170)*5}));
     const fin=(sales,goods,fixed,ads)=>({sales,ads,adsAvailable:true,adsReady:true,merchandise:goods,units:Math.round(goods/18),fixed,net:Math.round((sales-ads-goods-fixed)*100)/100,uncostedLines:0,uncostedNames:[]});
     const prods=['BIVIDI','MORRAL','SHORT FAJA','CINTURILLA','BILLETERA','LIPO CREAM'].map((n,i)=>({name:n,dailyUnits:[9,4,7,3,5,6][i],dailyCost:[153,180,105,66,55,30][i],monthlyUnits:[180,80,140,60,100,120][i],monthlyCost:[3060,3600,2100,1320,1100,600][i]}));
+    const wdAll=series.filter(x=>[1,2,3,4,5].includes(new Date(x.date+'T12:00').getDay())).length;
     const wd=series.filter(s=>s.date<=today&&[1,2,3,4,5].includes(new Date(s.date+'T12:00').getDay())).length;
     const dow=new Date(date+'T12:00').getDay();
     const out={success:true,role:AS?'ASESOR':'ADMIN',advisor:AS?'LESLY':'ADMIN',displayName:AS?'Lesly':'Administrador',emailMasked:AS?'le***@gmail.com':'ad***@gmail.com',date,month,
@@ -1124,7 +1141,7 @@ function demoApi(action, p){
         return {success:true,currency:'PEN',mixedCurrency:false,currencyIsSoles:true,timezonesAligned:true,timezones:['America/Lima'],lastSync:todayKey()+' '+new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour12:false}),lastError:'',
           daily:mk(ds*.19,Math.round(ds/30),daily.registered,daily.registered-daily.validOrders,ds),monthly:mk(ms*.19,Math.round(ms/30),monthly.registered,monthly.registered-monthly.validOrders,ms),
           byAccountDay:[['DTODO PRINCIPAL',.5],['DTODO FAJAS',.3],['DTODO ACCESORIOS',.2]].map(([n,f])=>({name:n,currency:'PEN',spend:Math.round(ds*.19*f*100)/100,leads:Math.round(ds/30*f),cpl:Math.round(ds*.19*f/Math.max(1,Math.round(ds/30*f))*100)/100}))};})(),
-      finanzas:{currency:'PEN',fixedDaily:869,daily:fin(ds,ds*.27,dow>=1&&dow<=5?869:0,ds*.19),monthly:fin(ms,ms*.27,wd*869,ms*.19),products:prods,adsLastSync:'',adsMessage:'',monthlyFixedWorkdays:wd}};
+      finanzas:{currency:'PEN',fixedDaily:920,daily:fin(ds,ds*.27,dow>=1&&dow<=5?920:0,ds*.19),monthly:fin(ms,ms*.27,wdAll*920,ms*.19),products:prods,adsLastSync:'',adsMessage:'',monthlyFixedWorkdays:wdAll,monthlyElapsedWorkdays:wd,monthlyRemainingWorkdays:wdAll-wd}};
     out.packs={commissionFrom:'2027-01-01',daily:[{name:'LIPO CREAM',type:'UNIDAD',count:6,sales:179.4,comm:30},{name:'DÚO PERFECTO',type:'DUO',count:2,sales:139.8,comm:10},{name:'TRÍO PREMIUM',type:'TRIO',count:1,sales:99.9,comm:5},{name:'PACK BIENESTAR RODILLERA',type:'DUO',count:1,sales:59.9,comm:5}],
       monthly:[{name:'LIPO CREAM',type:'UNIDAD',count:96,sales:2870,comm:480},{name:'DÚO PERFECTO',type:'DUO',count:31,sales:2166.9,comm:155},{name:'BILLETERA',type:'UNIDAD',count:28,sales:837.2,comm:140},{name:'TRÍO PREMIUM',type:'TRIO',count:12,sales:1198.8,comm:60},{name:'PACK FITNESS',type:'TRIO',count:7,sales:699.3,comm:35}],
       catalog:[{name:'DÚO PERFECTO',type:'DUO',price:69.9,comm:8,comps:'AFEITADORA + AUDIFONO'},{name:'PACK BIENESTAR RODILLERA',type:'DUO',price:59.9,comm:8,comps:'RODILLERA + LIPO CREAM'},{name:'PACK BIENESTAR PARCHES',type:'DUO',price:59.9,comm:8,comps:'LIPO CREAM + PARCHES'},{name:'PACK PREMIUM',type:'DUO',price:69.9,comm:8,comps:'BILLETERA + 3 ATOMIZADOR'},{name:'PACK FITNESS',type:'TRIO',price:99.9,comm:10,comps:'LIPO CREAM + PARCHES + LIGAS'},{name:'TRÍO BIENESTAR',type:'TRIO',price:79.9,comm:10,comps:'2 RODILLERA + LIPO CREAM'},{name:'TRÍO PREMIUM',type:'TRIO',price:99.9,comm:10,comps:'AFEITADORA + AUDIFONO + BILLETERA'}]};
