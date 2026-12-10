@@ -320,7 +320,7 @@ details.day[open] summary:after{transform:rotate(90deg)}
   <div id="admin-reset" class="hidden"><div class="label">ADMIN · resetear contraseña de alguien</div>
     <div style="display:flex;gap:8px"><input id="reset-email" class="input" style="height:48px;font-size:15px" type="email" placeholder="correo@gmail.com"><button class="btn ghost" style="margin:0;width:auto;padding:0 16px;height:48px" onclick="adminReset()">Resetear</button></div></div>
   <button class="btn ghost" id="logout">Cerrar sesión</button>
-  <p class="note" style="text-align:center">Versión 1.7 · Los datos vienen en vivo de la hoja maestra</p>
+  <p class="note" style="text-align:center">Versión 1.7.2 · Los datos vienen en vivo de la hoja maestra</p>
 </div>
 
 <script>
@@ -926,24 +926,29 @@ function viewTeam(d){
 function packsBlock(d){
   const P=d.packs; if(!P) return '';
   const list=(period==='d'?P.daily:P.monthly)||[];
+  const units=(period==='d'?P.unitsDaily:P.unitsMonthly)||[];
   const TYPE={UNIDAD:['UNIDAD','#38E1FF'],DUO:['DÚO','#F02AC7'],TRIO:['TRÍO','#FFC05C']};
-  const sum=k=>list.reduce((s,x)=>s+(x[k]||0),0);
+  const sum=(arr,k)=>arr.reduce((s,x)=>s+(x[k]||0),0);
   const byType=t=>list.filter(x=>x.type===t).reduce((s,x)=>s+x.count,0);
   const active=todayKey()>=P.commissionFrom;
   const [fy,fm,fd]=String(P.commissionFrom).split('-');
-  return `<div class="sec"><h2>${d.role==='ASESOR'?'Mis adicionales y packs':'Adicionales y packs'}</h2><span>${esc(periodLbl(d))}</span></div>
-  <div class="stats" style="margin-top:0;grid-template-columns:repeat(3,1fr)">
-    <article class="card stat"><div class="k" style="color:#38E1FF">Unidad</div><div class="v num">${int(byType('UNIDAD'))}</div></article>
-    <article class="card stat"><div class="k" style="color:#F02AC7">Dúo</div><div class="v num">${int(byType('DUO'))}</div></article>
-    <article class="card stat"><div class="k" style="color:#FFC05C">Trío</div><div class="v num">${int(byType('TRIO'))}</div></article>
-  </div>
-  <section class="card" style="margin-top:10px;padding:6px 16px">
-    <div class="prow head" style="grid-template-columns:1fr 50px 86px 80px"><span>Adicional / pack</span><span>Cant.</span><span>Venta</span><span>Comisión</span></div>
-    ${list.length?list.map(x=>{const t=TYPE[x.type]||TYPE.UNIDAD;return `<div class="prow" style="grid-template-columns:1fr 50px 86px 80px"><span class="pn" style="white-space:normal;line-height:1.35">${esc(x.name)}<br><span class="lvl" style="color:${t[1]};border-color:${t[1]}55;background:${t[1]}18;font-size:9px">${t[0]}</span></span><span class="num"><b>${int(x.count)}</b></span><span class="num"><small style="color:var(--text);font-size:12.5px">${money(x.sales)}</small></span><span class="num"><b style="color:var(--green)">${money(x.comm)}</b></span></div>`;}).join(''):'<div class="empty">Sin adicionales en este periodo.</div>'}
-    ${list.length?`<div class="prow total" style="grid-template-columns:1fr 50px 86px 80px"><span class="pn">TOTAL</span><span class="num"><b>${int(sum('count'))}</b></span><span class="num"><small>${money(sum('sales'))}</small></span><span class="num"><b>${money(sum('comm'))}</b></span></div>`:''}
+  const miss=(P.packsWithoutComponents||[]);
+  const g='grid-template-columns:1fr 64px 70px 56px';
+  return `<div class="sec"><h2>${d.role==='ASESOR'?'Mis adicionales':'Adicionales por unidad'}</h2><span>${esc(periodLbl(d))}</span></div>
+  ${miss.length&&d.role!=='ASESOR'?`<div class="msg err" style="margin:0 0 10px">⚠ Faltan los <b>componentes</b> de ${miss.length} pack(s) en la hoja <b>PACKS_ADICIONALES</b> (${esc(miss.join(', '))}). Sin ellos no se pueden contar por unidad ni calcular su costo.</div>`:''}
+  <section class="card" style="padding:6px 16px">
+    <div class="prow head" style="${g}"><span>Producto</span><span>Sueltos</span><span>En packs</span><span>Total</span></div>
+    ${units.length?units.map(u=>`<div class="prow" style="${g}"><span class="pn" style="white-space:normal">${esc(u.name)}</span><span class="num"><small style="color:var(--text);font-size:13px">${int(u.loose)}</small></span><span class="num"><small style="color:var(--text);font-size:13px">${int(u.inPacks)}</small></span><span class="num"><b style="color:var(--amber)">${int(u.total)}</b></span></div>`).join(''):'<div class="empty">Sin adicionales en este periodo.</div>'}
+    ${units.length?`<div class="prow total" style="${g}"><span class="pn">TOTAL</span><span class="num"><small>${int(sum(units,'loose'))}</small></span><span class="num"><small>${int(sum(units,'inPacks'))}</small></span><span class="num"><b>${int(sum(units,'total'))}</b></span></div>`:''}
   </section>
-  <p class="note">${active?'':'⏳ '}Comisión: unidad ${money(d.addonFee)}${(P.catalog||[]).length?' · dúo '+money(((P.catalog.find(c=>c.type==='DUO')||{}).comm)||8)+' · trío '+money(((P.catalog.find(c=>c.type==='TRIO')||{}).comm)||10):''}${active?'':` — los precios de dúo y trío rigen desde el ${fd}/${fm}/${fy}; hasta entonces cada adicional paga ${money(d.addonFee)} por unidad.`} Los packs se leen de la hoja <b>PACKS_ADICIONALES</b>.</p>
-  ${(P.catalog||[]).length&&d.role!=='ASESOR'?`<details class="day" style="margin-top:6px"><summary><span>Ver catálogo de packs (${P.catalog.length})</span></summary>${P.catalog.map(c=>`<div class="dayrow"><div><b>${esc(c.name)}</b> <small>· ${esc(c.comps)}</small></div><small class="num">${money(c.price)}</small></div>`).join('')}</details>`:''}`;
+  <div class="stats" style="margin-top:10px;grid-template-columns:repeat(3,1fr)">
+    <article class="card stat"><div class="k" style="color:#38E1FF">Sueltos</div><div class="v num">${int(byType('UNIDAD'))}</div></article>
+    <article class="card stat"><div class="k" style="color:#F02AC7">Dúos</div><div class="v num">${int(byType('DUO'))}</div></article>
+    <article class="card stat"><div class="k" style="color:#FFC05C">Tríos</div><div class="v num">${int(byType('TRIO'))}</div></article>
+  </div>
+  ${list.length?`<details class="day" style="margin-top:6px"><summary><span>Ver ventas y comisión por pack · ${money(sum(list,'comm'))}</span></summary>
+    ${list.map(x=>{const t=TYPE[x.type]||TYPE.UNIDAD;return `<div class="dayrow"><div><b>${esc(x.name)}</b> <span class="lvl" style="color:${t[1]};border-color:${t[1]}55;background:${t[1]}18;font-size:9px">${t[0]}</span><br><small>${int(x.count)} · venta ${money(x.sales)}</small></div><b class="num" style="color:var(--green)">${money(x.comm)}</b></div>`;}).join('')}</details>`:''}
+  <p class="note">${active?'':'⏳ '}Comisión: unidad ${money(d.addonFee)} · dúo ${money(((P.catalog||[]).find(c=>c.type==='DUO')||{}).comm||8)} · trío ${money(((P.catalog||[]).find(c=>c.type==='TRIO')||{}).comm||10)}${active?'':` (dúo y trío rigen desde el ${fd}/${fm}/${fy}; hasta entonces ${money(d.addonFee)} por unidad)`}. Los packs se cuentan por los productos que traen (hoja <b>PACKS_ADICIONALES</b>).</p>`;
 }
 function viewFin(d){
   const f=d.finanzas; if(!f) return '<div class="empty">Finanzas solo para ADMIN.</div>';
@@ -1145,6 +1150,9 @@ function demoApi(action, p){
     out.packs={commissionFrom:'2027-01-01',daily:[{name:'LIPO CREAM',type:'UNIDAD',count:6,sales:179.4,comm:30},{name:'DÚO PERFECTO',type:'DUO',count:2,sales:139.8,comm:10},{name:'TRÍO PREMIUM',type:'TRIO',count:1,sales:99.9,comm:5},{name:'PACK BIENESTAR RODILLERA',type:'DUO',count:1,sales:59.9,comm:5}],
       monthly:[{name:'LIPO CREAM',type:'UNIDAD',count:96,sales:2870,comm:480},{name:'DÚO PERFECTO',type:'DUO',count:31,sales:2166.9,comm:155},{name:'BILLETERA',type:'UNIDAD',count:28,sales:837.2,comm:140},{name:'TRÍO PREMIUM',type:'TRIO',count:12,sales:1198.8,comm:60},{name:'PACK FITNESS',type:'TRIO',count:7,sales:699.3,comm:35}],
       catalog:[{name:'DÚO PERFECTO',type:'DUO',price:69.9,comm:8,comps:'AFEITADORA + AUDIFONO'},{name:'PACK BIENESTAR RODILLERA',type:'DUO',price:59.9,comm:8,comps:'RODILLERA + LIPO CREAM'},{name:'PACK BIENESTAR PARCHES',type:'DUO',price:59.9,comm:8,comps:'LIPO CREAM + PARCHES'},{name:'PACK PREMIUM',type:'DUO',price:69.9,comm:8,comps:'BILLETERA + 3 ATOMIZADOR'},{name:'PACK FITNESS',type:'TRIO',price:99.9,comm:10,comps:'LIPO CREAM + PARCHES + LIGAS'},{name:'TRÍO BIENESTAR',type:'TRIO',price:79.9,comm:10,comps:'2 RODILLERA + LIPO CREAM'},{name:'TRÍO PREMIUM',type:'TRIO',price:99.9,comm:10,comps:'AFEITADORA + AUDIFONO + BILLETERA'}]};
+    out.packs.unitsDaily=[{name:'LIPO CREAM',loose:6,inPacks:2,total:8},{name:'AFEITADORA',loose:0,inPacks:3,total:3},{name:'AUDIFONO',loose:0,inPacks:3,total:3},{name:'BILLETERA',loose:0,inPacks:1,total:1},{name:'RODILLERA',loose:0,inPacks:1,total:1}];
+    out.packs.unitsMonthly=[{name:'LIPO CREAM',loose:96,inPacks:21,total:117},{name:'AFEITADORA',loose:8,inPacks:43,total:51},{name:'AUDIFONO',loose:6,inPacks:43,total:49},{name:'BILLETERA',loose:28,inPacks:12,total:40},{name:'PARCHES',loose:0,inPacks:7,total:7},{name:'LIGAS',loose:0,inPacks:7,total:7}];
+    out.packs.packsWithoutComponents=[];
     out.goals={tiers:Object.fromEntries(adv.map(a=>[a,tiersOf(a)])),bonuses:[{advisor:'TODOS',period:'DIARIO',min:1300,amount:20,active:true}]};
     out.dailyAdvisors.forEach(a=>{const b=out.goals.bonuses[0];a.bonus=a.sales>=b.min?b.amount:0;a.totalEarnings=a.salesCommission+a.addonCommission+a.bonus;});
     if(AS){ delete out.meta; out.finanzas=null; }
