@@ -817,7 +817,7 @@ function absencesBlock(rows){
 const attPill = s => { const c=ATT_COLORS[s]||'#999'; return `<span class="st" style="background:${c}22;color:${c};border:1px solid ${c}55">${esc(s)}</span>`; };
 const hm = t => t?String(t).slice(0,5):'—';
 function viewAtt(a){
-  const admin=a.isAdmin, t=a.totals, link=a.attendanceUrl||'#';
+  const admin=a.isAdmin||a.isTeam, canReview=a.isAdmin, t=a.totals, link=a.attendanceUrl||'#';
   const mark=`<a class="btn" href="${esc(link)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">${admin?'Abrir módulo de asistencia':'Marcar entrada / salida'}</a>`;
   if(period==='d'){
     const today=a.todayRows||[];
@@ -826,13 +826,13 @@ function viewAtt(a){
       <div class="times"><div>Entrada · prog. ${hm(r.scheduledIn)}<b class="num">${r.actualIn?hm(r.actualIn):'—'}${r.lateMinutes?` <span style="color:var(--amber);font-size:12px">+${r.lateMinutes} min</span>`:''}</b></div><div>Salida · prog. ${hm(r.scheduledOut)}<b class="num">${r.actualOut?hm(r.actualOut):'—'}</b></div></div>
       <div class="bar" style="margin:12px 0 4px"><div data-w="${used/tol*100}%" style="${w.late>tol?'background:linear-gradient(90deg,#FFC05C,#FF5C7A)':''}"></div></div>
       <div class="tol"><span>Tolerancia semanal ${int(w.late)}/${tol} min</span><span>Desc. semana <b style="color:${w.totalDiscount?'var(--red)':'var(--text)'}">${money(w.totalDiscount)}</b></span></div></article>`; };
-    return `${admin&&t.pendingAbsencesMonth?`<section class="card" style="margin-top:14px;border-color:rgba(185,139,255,.45);background:rgba(185,139,255,.1)"><div style="display:flex;align-items:center;gap:12px"><div style="font-size:30px">⚠️</div><div style="flex:1"><b>${int(t.pendingAbsencesMonth)} falta(s) por revisar</b><div class="note" style="margin:2px 0 0">Decide si son justificadas o injustificadas.</div></div></div><button class="btn" style="height:46px" onclick="goAbsences()">Revisar ahora</button></section>`:''}
+    return `${canReview&&t.pendingAbsencesMonth?`<section class="card" style="margin-top:14px;border-color:rgba(185,139,255,.45);background:rgba(185,139,255,.1)"><div style="display:flex;align-items:center;gap:12px"><div style="font-size:30px">⚠️</div><div style="flex:1"><b>${int(t.pendingAbsencesMonth)} falta(s) por revisar</b><div class="note" style="margin:2px 0 0">Decide si son justificadas o injustificadas.</div></div></div><button class="btn" style="height:46px" onclick="goAbsences()">Revisar ahora</button></section>`:''}
     ${admin?`<div class="stats">
       <article class="card stat"><div class="k">Programados</div><div class="v num">${int(t.scheduledToday)}</div></article>
       <article class="card stat"><div class="k">Marcaron</div><div class="v num" style="color:var(--green)">${int(t.checkedToday)}</div></article>
       <article class="card stat"><div class="k">Tardanzas</div><div class="v num" style="color:var(--amber)">${int(t.lateToday)}</div></article>
       <article class="card stat"><div class="k">Faltas / sin salida</div><div class="v num" style="color:var(--red)">${int(t.missingToday)}</div></article></div>`:''}
-    ${!admin?markCard(today[0],a):''}
+    ${a.canMarkInApp||!admin?markCard(admin?today.find(r=>r.employee===a.employee):today[0],a):''}
     <div class="sec"><h2>${admin?'Equipo hoy':'Mi jornada de hoy'}</h2><span>${dayHuman(a.today)}</span></div>
     <div class="rank">${today.length?today.map(empCard).join(''):'<div class="card empty">Hoy no hay turnos programados.</div>'}</div>
     <div class="sec"><h2>Semana actual</h2><span>Desde el lunes</span></div>
@@ -861,7 +861,7 @@ function viewAtt(a){
     <div class="sec"><h2>${admin?'Por trabajador':'Mi resumen'}</h2><span>${esc(monthHuman(a.month))}</span></div>
     <div class="rank">${emps.length?emps.map(e=>{const m=mt[e];return `<article class="card adv"><div class="h"><div class="nm">${esc(e)}</div><div class="sl num" style="color:${m.totalDiscount?'var(--red)':'var(--green)'}">${money(m.totalDiscount)}</div></div>
       <div class="meta" style="margin-top:10px"><span>Tardanza <b>${int(m.late)} min</b></span><span>Días con desc. <b>${int(m.days)}</b> · <b>${money(m.discount)}</b></span><span>Faltas <b>${int(m.absences)}</b> (J ${int(m.justifiedAbsences)} · I ${int(m.unexcusedAbsences)} · P ${int(m.pendingAbsences)})</span><span>Desc. faltas <b>${money(m.absenceDiscount)}</b></span>${admin?`<span>Después de salida <b>${int(m.after)} min</b></span>`:''}</div></article>`;}).join(''):'<div class="card empty">Sin registros en este mes.</div>'}</div>
-    ${admin?absencesBlock(rows):''}
+    ${canReview?absencesBlock(rows):''}
     <div class="sec"><h2>Historial diario</h2><span>${rows.length} registros</span></div>
     <section class="card">${dates.length?dates.map((dk,i)=>`<details class="day"${i===0?' open':''}><summary><span>${dayHuman(dk)}</span><span style="display:flex;gap:6px">${byDate[dk].some(r=>r.totalDiscount)?`<b style="color:var(--red);font-size:13px">${money(byDate[dk].reduce((s,r)=>s+r.totalDiscount,0))}</b>`:''}</span></summary>${byDate[dk].map(r=>`<div class="dayrow"><div><b>${esc(r.employee)}</b> <small>· ${hm(r.actualIn)} → ${hm(r.actualOut)} (prog. ${hm(r.scheduledIn)}–${hm(r.scheduledOut)})${r.lateMinutes?' · +'+r.lateMinutes+' min':''}</small></div>${attPill(r.status)}${r.totalDiscount?`<small style="grid-column:1/-1;color:var(--red)">Descuento ${money(r.totalDiscount)}</small>`:''}</div>`).join('')}</details>`).join(''):'<div class="empty">Sin registros en este mes.</div>'}</section>
     <div style="margin-top:14px">${mark}</div>`;
@@ -1653,13 +1653,13 @@ function demoAttendance(month){
   const ws=(()=>{const d=new Date(today+'T12:00');const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d.toISOString().slice(0,10);})();
   const ME=DEMO_ROLE==='ASESOR'?'LESLY':(DEMO_ROLE==='COBRANZAS'?'YOSSY':DEMO_ROLE==='SUPERVISOR'?'MOISES':'');
   sched.MOISES=['08:00','18:00']; rate.MOISES=53;
-  Object.keys(sched).forEach((e,ei)=>{ if(ME&&e!==ME) return;const run={};mt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};wt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};
+  const TEAM=DEMO_ROLE==='SUPERVISOR'; Object.keys(sched).forEach((e,ei)=>{ if(ME&&!TEAM&&e!==ME) return;const run={};mt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};wt[e]={late:0,discount:0,absenceDiscount:0,totalDiscount:0,days:0,absences:0,justifiedAbsences:0,unexcusedAbsences:0,pendingAbsences:0,after:0};
     for(let d=1;d<=31;d++){const k=month+'-'+String(d).padStart(2,'0');if(k>today)break;const dow=new Date(k+'T12:00').getDay();if(dow===0)continue;
       const [si,so]=sched[e];const seed=(d*7+ei*13)%17;let late=seed<10?0:seed-6;let st,ai='',ao='',abs='',ad=0;
       const wk=(()=>{const x=new Date(k+'T12:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10);})();
       if((seed===16||seed===3)&&k<today){abs=DEMO_ABS[e+'|'+k]||(seed===16&&d%2?'INJUSTIFICADA':'PENDIENTE');st=abs==='INJUSTIFICADA'?'FALTA INJUSTIFICADA':abs==='JUSTIFICADA'?'FALTA JUSTIFICADA':'FALTA POR REVISAR';ad=abs==='INJUSTIFICADA'?rate[e]*2:abs==='JUSTIFICADA'?rate[e]:0;late=0;}
       else{ai=add(si,late);const [sh,sm]=so.split(':').map(Number);if(k<today||nowMin>=sh*60+sm){ao=add(so,3);st=late?'TARDANZA':'PUNTUAL';}else if(k===today&&nowMin>=Number(si.slice(0,2))*60+Number(si.slice(3,5))){st='EN JORNADA';}else{ai='';late=0;st='PENDIENTE';}}
-      if(ME&&k===today){ late=0; ai=''; ao=''; st='PENDIENTE';
+      if(ME&&e===ME&&k===today){ late=0; ai=''; ao=''; st='PENDIENTE';
         if(demoMark.in){ ai=demoMark.in; const [h,m]=demoMark.in.split(':').map(Number); late=Math.max(0,h*60+m-(Number(si.slice(0,2))*60+Number(si.slice(3,5)))); st='EN JORNADA'; }
         if(demoMark.out){ ao=demoMark.out; st=late?'TARDANZA':'PUNTUAL'; } }
       run[wk]=(run[wk]||0)+late;const ld=late>0&&run[wk]>15?5:0;
@@ -1668,7 +1668,7 @@ function demoAttendance(month){
       if(k>=ws){const W=wt[e];W.late+=late;W.discount+=ld;W.absenceDiscount+=ad;W.totalDiscount+=ld+ad;}
       if(k===today) todayRows.push(it);}});
   const sum=(o,f)=>Object.values(o).reduce((s,x)=>s+x[f],0);
-  return {success:true,isAdmin:!ME,canMarkInApp:!!ME,employee:ME||'ADMIN',toleranceWeekly:ME==='MOISES'?10:15,toleranceByEmployee:Object.fromEntries(Object.keys(sched).map(e=>[e,e==='MOISES'?10:15])),month,today,serverTimestamp:Date.now(),rows,todayRows,weeklyTotals:wt,monthlyTotals:mt,discountPerLateDay:5,attendanceUrl:'#',
+  return {success:true,isAdmin:!ME,isTeam:!ME||TEAM,canMarkInApp:!!ME,employee:ME||'ADMIN',toleranceWeekly:ME==='MOISES'?10:15,toleranceByEmployee:Object.fromEntries(Object.keys(sched).map(e=>[e,e==='MOISES'?10:15])),month,today,serverTimestamp:Date.now(),rows,todayRows,weeklyTotals:wt,monthlyTotals:mt,discountPerLateDay:5,attendanceUrl:'#',
     totals:{scheduledToday:todayRows.length,checkedToday:todayRows.filter(x=>x.actualIn).length,lateToday:todayRows.filter(x=>x.lateMinutes>0).length,missingToday:todayRows.filter(x=>/FALTA/.test(x.status)).length,
       lateMinutesWeek:sum(wt,'late'),discountWeek:sum(wt,'discount'),absenceDiscountWeek:sum(wt,'absenceDiscount'),totalDiscountWeek:sum(wt,'totalDiscount'),
       discountMonth:sum(mt,'discount'),absenceDiscountMonth:sum(mt,'absenceDiscount'),totalDiscountMonth:sum(mt,'totalDiscount'),pendingAbsencesMonth:sum(mt,'pendingAbsences'),justifiedAbsencesMonth:sum(mt,'justifiedAbsences'),unexcusedAbsencesMonth:sum(mt,'unexcusedAbsences')}};
