@@ -1230,7 +1230,7 @@ function renderProfit(){
   if(!p){ $('views').innerHTML='<div class="view"><div class="card skel" style="height:230px;margin-top:14px"></div><div class="card skel" style="height:160px;margin-top:10px"></div></div>'; return; }
   const al={verde:['ok','✅','Rentable'],ambar:['warn','⚠️','Atención'],rojo:['bad','🚨','Alarma']}[p.alarma]||['ok','✅',''];
   const pos=p.utilidad>=0, goalPct=p.avanceMeta==null?0:Math.min(100,p.avanceMeta);
-  const lineas=p.porCategoria.map(c=>`<div class="pr-line sm${c.enFijo?' muted':''}"><span>${esc(c.categoria)}${c.enFijo?' <small>· ya incluido en el fijo</small>':''}</span><b>${c.enFijo?'('+money(c.monto)+')':'- '+money(c.monto)}</b></div>`).join('');
+  const lineas=p.porCategoria.map(c=>{const x=c.enFijo||c.enMeta;return `<div class="pr-line sm${x?' muted':''}"><span>${esc(c.categoria)}${c.enFijo?' <small>· ya incluido en el fijo</small>':c.enMeta?' <small>· se usa Meta Ads automático</small>':''}</span><b>${x?'('+money(c.monto)+')':'- '+money(c.monto)}</b></div>`;}).join('');
   const nd=(o,t)=>o?`<div class="card be">
       <div class="be-h">${t}</div>
       <div class="be-big">${o.faltaVender<=0?'✓ Logrado':(o.pedidosPorDia==null?'—':int(o.pedidosPorDia))+' <small>pedidos por día</small>'}</div>
@@ -1257,6 +1257,7 @@ function renderProfit(){
       <div class="pr-line sm muted"><span>Cobrado en caja</span><b>${money(p.cobrado)}</b></div>
       <div class="pr-line out"><span>🏢 Gasto fijo: ${money(p.fijoDiario)} × ${p.diasHabiles} días (L-V)</span><b>- ${money(p.fijoMes)}</b></div>
       <div class="pr-line sm muted"><span>Incluye ${esc((p.incluidosEnFijo||[]).join(', '))}</span><b></b></div>
+      <div class="pr-line out"><span>📣 Publicidad Meta Ads <small>(automático · ${p.metaDias||0} días)</small></span><b>- ${money(p.metaAds||0)}</b></div>
       <div class="pr-line out"><span>🧾 Gastos registrados (${p.gastosRegistrados})</span><b>- ${money(p.gastosAdicionales)}</b></div>
       ${lineas||'<div class="pr-line sm muted"><span>Aún no hay gastos registrados este mes</span><b></b></div>'}
       <div class="pr-line tot ${pos?'good':'bad'}"><span>= Resultado</span><b>${money(p.utilidad)}</b></div>
@@ -1264,13 +1265,13 @@ function renderProfit(){
     <div class="label">Proyección a fin de mes (al ritmo actual)</div>
     <div class="tiles">
       <div class="card kpi"><div class="k">Ventas</div><div class="v">${money(p.proyeccion.ventas)}</div><div class="f">${p.diasTranscurridos}/${p.diasHabiles} días hábiles</div></div>
-      <div class="card kpi"><div class="k">Gastos</div><div class="v">${money(p.proyeccion.gastos)}</div><div class="f">fijo + gastos</div></div>
+      <div class="card kpi"><div class="k">Gastos</div><div class="v">${money(p.proyeccion.gastos)}</div><div class="f">fijo + gastos + Meta Ads</div></div>
       <div class="card kpi" style="grid-column:1/-1"><div class="k">Utilidad proyectada</div><div class="v" style="color:var(--${p.proyeccion.utilidad>=0?'green':'red'})">${money(p.proyeccion.utilidad)}</div><div class="f">si sigues vendiendo y gastando igual</div></div>
     </div>
     <div class="label">¿Cuánto tengo que vender?</div>
     ${nd(p.equilibrio,'⚖️ Para no perder (punto de equilibrio)')}
     ${nd(p.paraMeta,'🎯 Para llegar a tu meta')}
-    <p class="note">Ingresos = ventas de pedidos no cancelados del mes. Gastos = fijo diario × días lunes a viernes del mes completo + gastos registrados (las categorías ${esc((p.incluidosEnFijo||[]).join(', '))} no se restan otra vez porque ya están dentro del fijo).</p>
+    <p class="note">Ingresos = ventas de pedidos no cancelados del mes. Gastos = fijo diario × días lunes a viernes del mes completo + publicidad de Meta Ads (automática) + gastos registrados (las categorías ${esc((p.incluidosEnFijo||[]).join(', '))} no se restan otra vez porque ya están dentro del fijo).</p>
   </div>`;
 }
 function editGoal(v){ const e=$('goal-edit'); e.classList.toggle('hidden'); $('goal-in').value=v||''; $('goal-in').focus(); }
@@ -1358,7 +1359,7 @@ function gxRegistrar(){
   <form class="card gx-form" id="gx-form" novalidate>
     <div class="two"><label class="f">Monto (S/)<input class="input" id="gx-monto" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>
       <label class="f">Fecha del pago<input class="input" id="gx-fecha" type="date"></label></div>
-    <div class="f">Categoría<div class="chips" id="gx-cat">${GCATS.map(x=>`<button type="button" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+    <div class="f">Categoría<div class="chips" id="gx-cat">${GCATS.filter(c=>c!=='Publicidad').map(x=>`<button type="button" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
     <div class="f">Método de pago<div class="chips" id="gx-met">${GMETS.map(x=>`<button type="button" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
     <label class="f">Pagado a (proveedor, persona o empresa)<input class="input" id="gx-prov" placeholder="Ej.: Shalom, proveedor de chalecos, Sergio"></label>
     <label class="f">Detalle del gasto (obligatorio)<textarea class="input" id="gx-det" placeholder="Ej.: Pago de 40 envíos Shalom semana 2 de diciembre"></textarea></label>
@@ -1421,7 +1422,7 @@ async function gxLeer(){
       if(Number(out.monto)>0) $('gx-monto').value=Number(out.monto).toFixed(2);
       if(/^\d{4}-\d{2}-\d{2}$/.test(out.fecha||'')) $('gx-fecha').value=out.fecha;
       if(GMETS.includes(out.metodo)) GX.met=out.metodo; if(GCATS.includes(out.categoria)) GX.cat=out.categoria;
-      if(out.tipo==='meta'){ GX.cat='Publicidad'; if(!GX.met) GX.met='Tarjeta'; }
+      if(out.tipo==='meta'||out.categoria==='Publicidad'){ GX.cat=''; GX.bloqueo='La publicidad de Meta ya se suma sola desde Meta Ads (en Rentabilidad). No hace falta registrar este comprobante.'; }
       if(out.pagado_a) $('gx-prov').value=String(out.pagado_a).slice(0,120);
       if(out.operacion) $('gx-op').value=String(out.operacion).slice(0,80);
       if(out.detalle&&!$('gx-det').value) $('gx-det').value=String(out.detalle).slice(0,400);
@@ -1448,7 +1449,7 @@ async function gxLeer(){
 async function gxGuardar(e){
   e.preventDefault();
   const monto=Math.round(Number($('gx-monto').value)*100)/100, fecha=$('gx-fecha').value, det=$('gx-det').value.trim(), falta=[];
-  if(!(monto>0)) falta.push('monto'); if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) falta.push('fecha'); if(!GX.cat) falta.push('categoría'); if(!GX.met) falta.push('método de pago'); if(det.length<4) falta.push('detalle');
+  if(!(monto>0)) falta.push('monto'); if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) falta.push('fecha'); if(!GX.cat) falta.push('categoría'); if(GX.cat==='Publicidad') return gxMsg('err','La publicidad de Meta ya se suma sola desde Meta Ads. No hace falta registrarla.'); if(!GX.met) falta.push('método de pago'); if(det.length<4) falta.push('detalle');
   if(falta.length) return gxMsg('err','Falta: '+falta.join(', ')+'.');
   if(GX.bloqueo) return gxMsg('err',GX.bloqueo);
   if((fecha<gMesAct()+'-01'||fecha>gFinMes())&&!(GX.editId&&fecha===GX.fechaOrig)) return gxMsg('err','Solo se registran gastos del mes en curso: del '+gFecha(gMesAct()+'-01')+' al '+gFecha(gFinMes())+'. Revisa la fecha.');
@@ -1545,13 +1546,13 @@ function demoGastos(action,p){
     const wd=(a,b)=>{let n=0;for(let i=a;i<=b;i++){const w=new Date(y,mm-1,i).getDay();if(w>0&&w<6)n++;}return n;};
     const W=wd(1,last), E=month<today.slice(0,7)?W:month===today.slice(0,7)?wd(1,+today.slice(8)):0, R=W-E;
     const fd=850, fm=fd*W, incl=['Sueldos','Alquiler','Servicios'], gs=DEMO_G.filter(g=>g.fecha.slice(0,7)===month);
-    const cats={}; let extra=0,inF=0; gs.forEach(g=>{const k=g.categoria, e=incl.includes(k); cats[k]=cats[k]||{categoria:k,monto:0,n:0,enFijo:e}; cats[k].monto+=+g.monto; cats[k].n++; if(e) inF+=+g.monto; else extra+=+g.monto;});
-    const sales=Math.round(E*2950*100)/100, orders=Math.round(E*41), ticket=orders?sales/orders:0, cost=fm+extra, util=sales-cost;
-    const pS=E?sales/E*W:0, pE=E?extra/E*W:extra, pU=pS-fm-pE, r2=x=>Math.round(x*100)/100;
+    const cats={}; let extra=0,inF=0; gs.forEach(g=>{const k=g.categoria, e=incl.includes(k); cats[k]=cats[k]||{categoria:k,monto:0,n:0,enFijo:e}; cats[k].monto+=+g.monto; cats[k].n++; if(e) inF+=+g.monto; else if(k!=='Publicidad') extra+=+g.monto; cats[k].enMeta=k==='Publicidad';});
+    const metaA=Math.round(E*180*100)/100; const sales=Math.round(E*2950*100)/100, orders=Math.round(E*41), ticket=orders?sales/orders:0, cost=fm+extra+metaA, util=sales-cost;
+    const pS=E?sales/E*W:0, pE=E?extra/E*W:extra, pM=E?metaA/E*W:metaA, pU=pS-fm-pE-pM, r2=x=>Math.round(x*100)/100;
     const need=t=>{const tot=cost+t, miss=Math.max(0,tot-sales), dd=Math.max(1,R);return {ventasNecesarias:r2(tot),faltaVender:r2(miss),porDia:r2(miss/dd),pedidosPorDia:ticket?Math.ceil(miss/dd/ticket):null,pedidosMes:ticket?Math.ceil(tot/ticket):null,pedidosPorDiaHabil:ticket?Math.ceil(tot/ticket/W):null};};
     const al=pU<0?'rojo':(DEMO_GOAL&&pU<DEMO_GOAL?'ambar':'verde');
     return {success:true,month,diasHabiles:W,diasTranscurridos:E,diasRestantes:R,fijoDiario:fd,fijoMes:fm,ventas:sales,cobrado:r2(sales*.82),pedidos:orders,ticket:r2(ticket),gastosAdicionales:r2(extra),gastosEnFijo:r2(inF),gastosRegistrados:gs.length,totalGastos:r2(cost),utilidad:r2(util),margen:sales?r2(util/sales*100):0,
-      porCategoria:Object.values(cats).map(c=>Object.assign(c,{monto:r2(c.monto)})).sort((a,b)=>b.monto-a.monto),proyeccion:{ventas:r2(pS),gastos:r2(fm+pE),utilidad:r2(pU)},meta:DEMO_GOAL,avanceMeta:DEMO_GOAL?r2(Math.max(0,util)/DEMO_GOAL*100):null,
+      porCategoria:Object.values(cats).map(c=>Object.assign(c,{monto:r2(c.monto)})).sort((a,b)=>b.monto-a.monto),metaAds:metaA,metaDias:E,proyeccion:{ventas:r2(pS),gastos:r2(fm+pE+pM),utilidad:r2(pU)},meta:DEMO_GOAL,avanceMeta:DEMO_GOAL?r2(Math.max(0,util)/DEMO_GOAL*100):null,
       alarma:al,alarmaTexto:al==='rojo'?'Al ritmo actual el mes cerraría con PÉRDIDA de S/ '+r2(-pU).toLocaleString()+'.':al==='ambar'?'Rentable, pero al ritmo actual no llegas a la meta (proyección S/ '+r2(pU).toLocaleString()+').':'La operación es rentable y vas al ritmo de tu meta.',
       equilibrio:need(0),paraMeta:DEMO_GOAL?need(DEMO_GOAL):null,incluidosEnFijo:incl}; }
 }
