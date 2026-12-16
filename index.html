@@ -796,18 +796,18 @@ async function absConfirm(emp,date,dec){
   try{ const r=await api('reviewAbsence',{token,employee:emp,date,decision:dec,observation:obs}); toast('✓ '+emp+' · falta '+dec.toLowerCase()+' · '+money(r.discount)); absSel={key:'',decision:''}; absBusy=''; loadAtt(); }
   catch(e){ absBusy=''; renderAttView(); toast('⚠ '+e.message); }
 }
-function absencesBlock(rows){
+function absencesBlock(rows,self){
   const list=rows.filter(r=>r.absenceStatus).sort((a,b)=>(a.absenceStatus==='PENDIENTE'?0:1)-(b.absenceStatus==='PENDIENTE'?0:1)||(a.date<b.date?1:-1));
   const pend=list.filter(r=>r.absenceStatus==='PENDIENTE').length;
   return `<div class="sec" id="faltas"><h2>Faltas del mes</h2><span>${pend?pend+' por revisar':'Todas revisadas ✓'}</span></div>
   <div class="rank">${list.length?list.map(r=>{
-    const key=r.employee+'|'+r.date, id=key.replace(/[^A-Za-z0-9]/g,''), sel=absSel.key===key, busy=absBusy===key, isP=r.absenceStatus==='PENDIENTE';
+    const key=r.employee+'|'+r.date, id=key.replace(/[^A-Za-z0-9]/g,''), sel=absSel.key===key, busy=absBusy===key, isP=r.absenceStatus==='PENDIENTE', own=!!self&&r.employee===self;
     const btn=(dec,lbl,amt,col)=> sel&&absSel.decision===dec
       ? `<button class="btn" style="margin:0;height:46px;background:${col}" onclick="absConfirm('${r.employee}','${r.date}','${dec}')">${busy?'Guardando…':'Confirmar '+money(amt)}</button>`
       : `<button class="btn ghost" style="margin:0;height:46px;border-color:${col}66;color:${col}" onclick="absPick('${key}','${dec}')">${lbl}<br><small style="font-size:11px;opacity:.85">${money(amt)}</small></button>`;
     return `<article class="card adv">
       <div class="h"><div class="nm">${esc(r.employee)}<div class="note" style="margin:2px 0 0;font-weight:500">${dayHuman(r.date)} · turno ${hm(r.scheduledIn)}–${hm(r.scheduledOut)}</div></div>${attPill(r.status)}</div>
-      ${isP||sel?`<input id="obs-${id}" class="input" style="height:44px;font-size:14px;margin-top:12px" placeholder="Observación (opcional)">
+      ${own?`<div class="meta" style="margin-top:8px"><span>${isP?'Pendiente · la revisa el ADMIN':'Descuento <b style="color:var(--red)">'+money(r.absenceDiscount)+'</b>'}</span></div>`:isP||sel?`<input id="obs-${id}" class="input" style="height:44px;font-size:14px;margin-top:12px" placeholder="Observación (opcional)">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${btn('JUSTIFICADA','✅ Justificada',r.absenceJustifiedAmount,'#FFC05C')}${btn('INJUSTIFICADA','❌ Injustificada',r.absenceUnjustifiedAmount,'#FF5C7A')}</div>
         ${sel?`<button class="link" style="margin-top:8px" onclick="absCancel()">Cancelar</button>`:''}`
       :`<div class="meta" style="margin-top:8px"><span>Descuento <b style="color:var(--red)">${money(r.absenceDiscount)}</b></span><button class="link" style="width:auto;margin:0;display:inline" onclick="absPick('${key}','')">Cambiar</button></div>`}
@@ -817,7 +817,7 @@ function absencesBlock(rows){
 const attPill = s => { const c=ATT_COLORS[s]||'#999'; return `<span class="st" style="background:${c}22;color:${c};border:1px solid ${c}55">${esc(s)}</span>`; };
 const hm = t => t?String(t).slice(0,5):'—';
 function viewAtt(a){
-  const admin=a.isAdmin||a.isTeam, canReview=a.isAdmin, t=a.totals, link=a.attendanceUrl||'#';
+  const admin=a.isAdmin||a.isTeam, canReview=a.isAdmin||a.isTeam, t=a.totals, link=a.attendanceUrl||'#';
   const mark=`<a class="btn" href="${esc(link)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">${admin?'Abrir módulo de asistencia':'Marcar entrada / salida'}</a>`;
   if(period==='d'){
     const today=a.todayRows||[];
@@ -861,7 +861,7 @@ function viewAtt(a){
     <div class="sec"><h2>${admin?'Por trabajador':'Mi resumen'}</h2><span>${esc(monthHuman(a.month))}</span></div>
     <div class="rank">${emps.length?emps.map(e=>{const m=mt[e];return `<article class="card adv"><div class="h"><div class="nm">${esc(e)}</div><div class="sl num" style="color:${m.totalDiscount?'var(--red)':'var(--green)'}">${money(m.totalDiscount)}</div></div>
       <div class="meta" style="margin-top:10px"><span>Tardanza <b>${int(m.late)} min</b></span><span>Días con desc. <b>${int(m.days)}</b> · <b>${money(m.discount)}</b></span><span>Faltas <b>${int(m.absences)}</b> (J ${int(m.justifiedAbsences)} · I ${int(m.unexcusedAbsences)} · P ${int(m.pendingAbsences)})</span><span>Desc. faltas <b>${money(m.absenceDiscount)}</b></span>${admin?`<span>Después de salida <b>${int(m.after)} min</b></span>`:''}</div></article>`;}).join(''):'<div class="card empty">Sin registros en este mes.</div>'}</div>
-    ${canReview?absencesBlock(rows):''}
+    ${canReview?absencesBlock(rows,a.isAdmin?'':a.employee):''}
     <div class="sec"><h2>Historial diario</h2><span>${rows.length} registros</span></div>
     <section class="card">${dates.length?dates.map((dk,i)=>`<details class="day"${i===0?' open':''}><summary><span>${dayHuman(dk)}</span><span style="display:flex;gap:6px">${byDate[dk].some(r=>r.totalDiscount)?`<b style="color:var(--red);font-size:13px">${money(byDate[dk].reduce((s,r)=>s+r.totalDiscount,0))}</b>`:''}</span></summary>${byDate[dk].map(r=>`<div class="dayrow"><div><b>${esc(r.employee)}</b> <small>· ${hm(r.actualIn)} → ${hm(r.actualOut)} (prog. ${hm(r.scheduledIn)}–${hm(r.scheduledOut)})${r.lateMinutes?' · +'+r.lateMinutes+' min':''}</small></div>${attPill(r.status)}${r.totalDiscount?`<small style="grid-column:1/-1;color:var(--red)">Descuento ${money(r.totalDiscount)}</small>`:''}</div>`).join('')}</details>`).join(''):'<div class="empty">Sin registros en este mes.</div>'}</section>
     <div style="margin-top:14px">${mark}</div>`;
