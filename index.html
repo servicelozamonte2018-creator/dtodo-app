@@ -1415,9 +1415,10 @@ async function gxLeer(){
   const f=GX.file; if(!f) return; Object.assign(GX,{bloqueo:'',verif:null,difOk:false,items:[]});
   const pdf=f.type==='application/pdf'; $('gx-leer').disabled=true; $('gx-iaMsg').textContent='🤖 Leyendo comprobante con IA…';
   try{
-    const srcs=pdf?GX.pdfImgs:[await gShrink(f,1600)];
+    const srcs=pdf?GX.pdfImgs:[await gShrink(f,1280)];
     const images=await Promise.all(srcs.map(async b=>({type:b.type||'image/jpeg',data:await gB64(b)})));
-    const r=await api('gastoRead',{token,images,pdfText:pdf?GX.pdfText:''}); if(GX.file!==f) return; const out=r.data||r;
+    let r; try{ r=await api('gastoRead',{token,images,pdfText:pdf?GX.pdfText:''}); }catch(e1){ if(!/saturado|503|500/.test(e1.message||'')) throw e1; $('gx-iaMsg').textContent='🤖 Gemini ocupado, reintentando…'; await new Promise(z=>setTimeout(z,2500)); if(GX.file!==f) return; r=await api('gastoRead',{token,images,pdfText:pdf?GX.pdfText:''}); }
+    if(GX.file!==f) return; const out=r.data||r;
     if(out&&typeof out==='object'){
       if(Number(out.monto)>0) $('gx-monto').value=Number(out.monto).toFixed(2);
       if(/^\d{4}-\d{2}-\d{2}$/.test(out.fecha||'')) $('gx-fecha').value=out.fecha;
