@@ -570,7 +570,7 @@ function viewSup(d){
 
   ${metaBlock(d.meta)}`;
 }
-async function logout(){ const old=token; token=''; DATA=null; ATT={}; COB={}; attOnly=false; view='home'; store.del(TOKEN_KEY); store.del('DTAPP_ROLE'); store.del('DTAPP_NAME'); closeSheet(); try{ if(old && !DEMO) await api('logout',{token:old}); }catch(e){} if(DEMO){ token='demo'; showApp(); load(); return; } showLogin(); }
+async function logout(){ const old=token; token=''; DATA=null; ATT={}; COB={}; try{localStorage.removeItem(CKEY);}catch(e){} attOnly=false; view='home'; store.del(TOKEN_KEY); store.del('DTAPP_ROLE'); store.del('DTAPP_NAME'); closeSheet(); try{ if(old && !DEMO) await api('logout',{token:old}); }catch(e){} if(DEMO){ token='demo'; showApp(); load(); return; } showLogin(); }
 
 /* ===================== CARGA ===================== */
 async function load(){
@@ -583,7 +583,7 @@ async function load(){
   const date=$('date').value||todayKey();
   try{
     const d=await api('getData',{token, filters:{date, month:date.slice(0,7)}});
-    DATA=d; render(); checkCelebrations(d);
+    DATA=d; FRESH['data'+date]=Date.now(); render(); checkCelebrations(d); saveCache(); setTimeout(prefetch,400);
   }catch(e){
     const m=e.message||String(e);
     if(/únicamente al módulo de asistencia/i.test(m)){ if(view!=='att') view='cob'; showOnlyAttendance(null); }
@@ -599,11 +599,11 @@ async function loadCob(){
   catch(e){ const m=e.message||String(e); if(/sesión|venció|desactivado|cambió/i.test(m)){ token=''; store.del(TOKEN_KEY); showLogin(); loginMsg(m,1); } else { $('err').textContent=m; $('err').classList.remove('hidden'); } }
   finally{ cobBusy=false; if(!busy&&!attBusy) $('refresh').classList.remove('spin'); }
 }
-async function loadAtt(){
-  if(!token||attBusy) return; attBusy=true; $('refresh').classList.add('spin');
+async function loadAtt(quiet){
+  if(!token||attBusy) return; attBusy=true; if(!quiet) $('refresh').classList.add('spin');
   const month=($('date').value||todayKey()).slice(0,7);
-  try{ const t0=Date.now(); ATT[month]=await api('getAttendance',{token,month}); serverOffset=(ATT[month].serverTimestamp||Date.now())-Math.round((t0+Date.now())/2); $('err').classList.add('hidden'); render(); }
-  catch(e){ const m=e.message||String(e); if(/sesión|venció|desactivado|cambió/i.test(m)){ token=''; store.del(TOKEN_KEY); showLogin(); loginMsg(m,1); } else { $('err').textContent=m; $('err').classList.remove('hidden'); } }
+  try{ const t0=Date.now(); ATT[month]=await api('getAttendance',{token,month}); FRESH['att'+month]=Date.now(); serverOffset=(ATT[month].serverTimestamp||Date.now())-Math.round((t0+Date.now())/2); if(!quiet) $('err').classList.add('hidden'); if(view==='att'||attOnly) render(); saveCache(); }
+  catch(e){ const m=e.message||String(e); if(/sesión|venció|desactivado|cambió/i.test(m)){ token=''; store.del(TOKEN_KEY); showLogin(); loginMsg(m,1); } else if(!quiet){ $('err').textContent=m; $('err').classList.remove('hidden'); } }
   finally{ attBusy=false; if(!busy) $('refresh').classList.remove('spin'); }
 }
 
@@ -1206,19 +1206,20 @@ function closeDrawer(){ $('drawer').classList.add('hidden'); $('drawer-bg').clas
 function goView(v,sub){
   closeDrawer(); view=v; if(sub) GX.sub=sub; window.scrollTo({top:0});
   if(v==='gastos'&&sub==='registrar'&&!GX.editId) gxReset();
-  if(v==='gastos'||v==='profit'){ GX.drawn=''; render(); return v==='gastos'?loadGastos():loadProfit(); }
-  render(); if(v==='att') loadAtt(); if(v==='cob') loadCob();
+  const mo=($('date').value||todayKey()).slice(0,7);   // 2.0.5: si ya hay datos recientes, se muestran al instante y no se vuelve a esperar al servidor
+  if(v==='gastos'||v==='profit'){ GX.drawn=''; render(); if(v==='gastos') return loadGastos(); return isFresh('profit'+mo)?null:loadProfit(!!PROFIT[mo]); }
+  render(); if(v==='att'&&!isFresh('att'+mo)) loadAtt(!!ATT[mo]); if(v==='cob') loadCob();
 }
 function controlsFor(){ const c=document.querySelector('.controls'); if(!c) return;
   c.classList.toggle('hidden',view==='gastos'); $('seg').classList.toggle('hidden',view==='profit'); }
 
 /* ===================== 2.0 · RENTABILIDAD ===================== */
 let PROFIT={}, profitBusy=false;
-async function loadProfit(){
-  if(curRole()!=='ADMIN'||profitBusy) return; profitBusy=true; $('refresh').classList.add('spin');
+async function loadProfit(quiet){
+  if(curRole()!=='ADMIN'||profitBusy) return; profitBusy=true; if(!quiet) $('refresh').classList.add('spin');
   const month=($('date').value||todayKey()).slice(0,7);
-  try{ PROFIT[month]=await api('profit',{token,month}); $('err').classList.add('hidden'); if(view==='profit') renderProfit(); }
-  catch(e){ $('err').textContent=e.message||String(e); $('err').classList.remove('hidden'); }
+  try{ PROFIT[month]=await api('profit',{token,month}); FRESH['profit'+month]=Date.now(); if(!quiet) $('err').classList.add('hidden'); if(view==='profit') renderProfit(); saveCache(); }
+  catch(e){ if(!quiet){ $('err').textContent=e.message||String(e); $('err').classList.remove('hidden'); } }
   finally{ profitBusy=false; if(!busy) $('refresh').classList.remove('spin'); }
 }
 const MESES20=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -1283,6 +1284,21 @@ const GCATS=['Mercadería','Delivery / envíos','Sueldos','Publicidad','Servicio
 const GMETS=['Yape','Plin','BCP','BBVA','Interbank','Tarjeta','Efectivo','Otro'];
 const GX={rows:null,sub:'resumen',drawn:'',editId:null,file:null,fileOld:null,cat:'',met:'',hash:'',bloqueo:'',dupOk:false,fechaOrig:'',pdfImgs:[],pdfText:'',pdfPrev:'',verif:null,difOk:false,items:[],periodo:'',armado:null,f:{q:'',mes:'',cat:'',met:''}};
 let gxBusy=false;
+
+/* 2.0.5 · CARGA RÁPIDA: memoria de lo último visto + precarga de las otras pestañas */
+const FRESH={}, CKEY='DTAPP_CACHE_V1';
+const isFresh=(k,ms)=>!!FRESH[k]&&Date.now()-FRESH[k]<(ms||120000);
+function cacheOwner(){ return (store.get('DTAPP_NAME')||'')+'|'+(store.get('DTAPP_ROLE')||''); }
+let saveT=0; function saveCache(){ if(DEMO||!token) return; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ const m=todayKey().slice(0,7);
+  localStorage.setItem(CKEY,JSON.stringify({u:cacheOwner(),t:Date.now(),DATA,ATT:ATT[m]?{[m]:ATT[m]}:{},PROFIT:PROFIT[m]?{[m]:PROFIT[m]}:{},GX:GX.rows})); }catch(e){} },300); }
+function loadCache(){ if(DEMO) return; try{ const c=JSON.parse(localStorage.getItem(CKEY)||'null');
+  if(!c||c.u!==cacheOwner()||Date.now()-c.t>12*3600e3) return;
+  if(c.DATA&&!DATA) DATA=c.DATA; Object.assign(ATT,c.ATT||{}); Object.assign(PROFIT,c.PROFIT||{}); if(c.GX&&!GX.rows) GX.rows=c.GX; }catch(e){} }
+let prefBusy=false; async function prefetch(){ if(DEMO||prefBusy||!token) return; prefBusy=true;
+  try{ const m=($('date').value||todayKey()).slice(0,7);
+    if(!isFresh('att'+m)) await loadAtt(true);
+    if(curRole()==='ADMIN'){ if(!isFresh('profit'+m)) await loadProfit(true); if(!isFresh('gx')) await loadGastos(true,true); } }
+  finally{ prefBusy=false; } }
 const gHoy=()=>todayKey(), gMes=f=>String(f||'').slice(0,7), gMesAct=()=>gMes(gHoy());
 const gFinMes=()=>{const [y,m]=gMesAct().split('-').map(Number);return gMesAct()+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0');};
 const gFecha=f=>{const [y,m,d]=String(f).split('-');return d&&m?d+'/'+m+'/'+y:f;};
@@ -1303,11 +1319,11 @@ async function gPdfRender(f){
     const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); await pg.render({canvasContext:ctx,viewport:vp}).promise; imgs.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85))); }
   return {imgs,text:text.slice(0,12000)};
 }
-async function loadGastos(force){
-  if(curRole()!=='ADMIN'||gxBusy) return; if(GX.rows&&!force){ renderGastos(); return; }
-  gxBusy=true; $('refresh').classList.add('spin');
-  try{ const r=await api('gastosList',{token}); GX.rows=r.rows||[]; $('err').classList.add('hidden'); if(view==='gastos'){ if(GX.sub!=='registrar') GX.drawn=''; renderGastos(); } }
-  catch(e){ $('err').textContent=e.message||String(e); $('err').classList.remove('hidden'); }
+async function loadGastos(force,quiet){
+  if(curRole()!=='ADMIN'||gxBusy) return; if(GX.rows&&!force){ if(view==='gastos') renderGastos(); if(isFresh('gx')) return; force=true; quiet=true; }
+  gxBusy=true; if(!quiet) $('refresh').classList.add('spin');
+  try{ const r=await api('gastosList',{token}); GX.rows=r.rows||[]; FRESH.gx=Date.now(); saveCache(); if(!quiet) $('err').classList.add('hidden'); if(view==='gastos'){ if(GX.sub!=='registrar') GX.drawn=''; renderGastos(); } }
+  catch(e){ if(!quiet){ $('err').textContent=e.message||String(e); $('err').classList.remove('hidden'); } }
   finally{ gxBusy=false; if(!busy) $('refresh').classList.remove('spin'); }
 }
 function gxTabs(){ return `<div class="gx-tabs">${[['resumen','Resumen'],['registrar',GX.editId?'Editar gasto':'Registrar gasto'],['historial','Historial']].map(([k,t])=>`<button class="${GX.sub===k?'on':''}" onclick="gxGo('${k}')">${t}</button>`).join('')}</div>`; }
@@ -1679,7 +1695,7 @@ function demoAttendance(month){
 $('date').value=todayKey();
 if(DEMO){ userName=DEMO_ROLE==='ASESOR'?'Lesly':(DEMO_ROLE==='COBRANZAS'?'Yossy':DEMO_ROLE==='SUPERVISOR'?'Moises':'Administrador'); attOnly=DEMO_ROLE==='COBRANZAS'; if(DEMO_ROLE==='ASESOR') view='att'; }
 if(token && attOnly){ showOnlyAttendance(null); }
-else if(token){ showApp(); load(); } else showLogin();
+else if(token){ loadCache(); showApp(); if(DATA) render(); load(); } else showLogin();
 </script>
 </body>
 </html>
